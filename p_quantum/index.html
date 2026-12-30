@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>QuantumLab 1D | Simulador da Equação de Schrödinger & Tunelamento Quântico</title>
-  <meta name="description" content="Laboratório interativo de mecânica quântica 1D resolvendo a Equação de Schrödinger Dependente do Tempo (TDSE) via método Crank-Nicolson O(N) estritamente unitário. Demonstração de tunelamento quântico, autoestados, coerência harmônica e ressonância.">
+  <meta name="description" content="Simule a equação de Schrödinger em uma dimensão e acompanhe pacotes de onda em barreiras e poços de potencial.">
 
   <!-- Fontes Tipográficas: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,7 @@
 
   <!-- Stylesheet Dark Zinc Quantum Architecture -->
   <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="quantum-body">
 
@@ -34,11 +35,11 @@
         </div>
         <div class="brand-text">
           <h1 class="brand-heading">
-            QuantumLab 1D 
+            QuantumLab 1D
             <span class="tag-version">TDSE 1D</span>
             <span class="tag-algo">Crank-Nicolson O(N)</span>
           </h1>
-          <p class="brand-subtitle">Simulador da Equação de Schrödinger &amp; Tunelamento Quântico</p>
+          <p class="brand-subtitle">Pacotes de onda e potenciais em uma dimensão</p>
         </div>
       </div>
     </div>
@@ -80,12 +81,12 @@
         </button>
         <div class="dropdown-menu" id="presets-dropdown-menu" role="menu">
           <div class="dropdown-header">EXPERIMENTOS FUNDAMENTAIS (1-5)</div>
-          
+
           <button type="button" class="dropdown-item active" data-preset="tunneling" role="menuitem">
             <i class="fas fa-dungeon text-cyan"></i>
             <div class="item-info">
               <strong>1. Tunelamento Quântico (E &lt; V₀)</strong>
-              <small>Barreira finita e penetração exponencial evanescente</small>
+              <small>Energia central menor que a altura da barreira</small>
             </div>
           </button>
 
@@ -93,7 +94,7 @@
             <i class="fas fa-box text-emerald"></i>
             <div class="item-info">
               <strong>2. Poço Infinito / Partícula na Caixa</strong>
-              <small>Autoestados estacionários ψ₁ e superposição coerente</small>
+              <small>Superposição dos dois primeiros estados da caixa</small>
             </div>
           </button>
 
@@ -101,7 +102,7 @@
             <i class="fas fa-wave-square text-violet"></i>
             <div class="item-info">
               <strong>3. Oscilador Harmônico Quântico</strong>
-              <small>Pacote coerente de Glauber oscilando sem dispersão</small>
+              <small>Pacote deslocado do centro do potencial harmônico</small>
             </div>
           </button>
 
@@ -109,7 +110,7 @@
             <i class="fas fa-microchip text-pink"></i>
             <div class="item-info">
               <strong>4. Tunelamento Ressonante (Diodo RTD)</strong>
-              <small>Dupla barreira e transmissão unitária T ≈ 100%</small>
+              <small>Dupla barreira com o pacote centrado perto de uma ressonância</small>
             </div>
           </button>
 
@@ -117,7 +118,7 @@
             <i class="fas fa-stairs text-amber"></i>
             <div class="item-info">
               <strong>5. Degrau de Potencial (E &gt; V₀)</strong>
-              <small>Reflexão quântica não-clássica por impedância de onda</small>
+              <small>Uma parte do pacote volta mesmo com energia central acima do degrau</small>
             </div>
           </button>
         </div>
@@ -130,7 +131,7 @@
         </button>
         <div class="dropdown-menu dropdown-menu-right" id="shading-dropdown-menu" role="menu">
           <div class="dropdown-header">MODOS DE VISUALIZAÇÃO DE ψ</div>
-          
+
           <button type="button" class="dropdown-item active" data-shading="density-phase" role="menuitem">
             <i class="fas fa-rainbow text-cyan"></i>
             <div class="item-info">
@@ -143,7 +144,7 @@
             <i class="fas fa-chart-area text-emerald"></i>
             <div class="item-info">
               <strong>Densidade Pura |ψ|²</strong>
-              <small>Curva suave de probabilidade com gradiente translúcido</small>
+              <small>Densidade de probabilidade sem a fase</small>
             </div>
           </button>
 
@@ -205,10 +206,10 @@
           <!-- Slider k0 -->
           <div class="control-row">
             <div class="control-label-wrap">
-              <label for="slider-k0">Momento Linear (k₀):</label>
+              <label for="slider-k0">Número de onda (k₀):</label>
               <span id="val-k0" class="control-value font-mono">2.6 rad/u</span>
             </div>
-            <input type="range" id="slider-k0" min="0.5" max="6.0" value="2.6" step="0.1" class="quantum-slider slider-cyan">
+            <input type="range" id="slider-k0" min="0" max="6.0" value="2.6" step="0.001" class="quantum-slider slider-cyan">
             <div class="control-subinfo">Energia Cinética: <span id="val-kinetic-energy" class="font-mono">E₀ ≈ 3.4 u</span></div>
           </div>
 
@@ -342,7 +343,7 @@
         <div class="viewport-hud-top">
           <div class="hud-metric-pill reflection-pill">
             <div class="metric-indicator-dot dot-amber"></div>
-            <span class="hud-pill-label">Reflexão (R):</span>
+            <span class="hud-pill-label">À esquerda:</span>
             <strong id="hud-val-r" class="font-mono text-amber">0.0%</strong>
           </div>
 
@@ -350,7 +351,7 @@
 
           <div class="hud-metric-pill transmission-pill">
             <div class="metric-indicator-dot dot-cyan"></div>
-            <span class="hud-pill-label">Transmissão (T):</span>
+            <span class="hud-pill-label">À direita:</span>
             <strong id="hud-val-t" class="font-mono text-cyan">0.0%</strong>
           </div>
         </div>
@@ -392,25 +393,24 @@
           <i class="fas fa-chart-line text-cyan"></i>
           <span>Telemetria de Tunelamento</span>
         </div>
-        <span class="badge-tag">Tempo Real</span>
       </div>
 
       <div class="sidebar-scrollable-content">
         <!-- Coeficientes de Transmissão e Reflexão -->
         <section class="telemetry-section">
-          <span class="section-micro-heading">COEFICIENTES DE FLUXO QUÂNTICO</span>
-          
+          <span class="section-micro-heading">PROBABILIDADE NO DOMÍNIO</span>
+
           <!-- Card Transmissão T -->
           <div class="telemetry-card">
             <div class="card-meta">
-              <span class="card-label"><i class="fas fa-arrow-right text-cyan"></i> Transmissão (T)</span>
+              <span class="card-label"><i class="fas fa-arrow-right text-cyan"></i> À direita</span>
               <span class="card-pct text-cyan" id="metric-t-pct">0.0%</span>
             </div>
             <div class="progress-bar-track">
               <div class="progress-bar-fill fill-cyan" id="bar-t" style="width: 0%;"></div>
             </div>
             <div class="card-footer-val">
-              <span>Integral ∫_{xb}^L |ψ|² dx:</span>
+              <span>∫ |ψ|² dx à direita</span>
               <strong id="metric-t-val" class="font-mono text-bright">0.00000</strong>
             </div>
           </div>
@@ -418,14 +418,14 @@
           <!-- Card Reflexão R -->
           <div class="telemetry-card">
             <div class="card-meta">
-              <span class="card-label"><i class="fas fa-undo text-amber"></i> Reflexão (R)</span>
+              <span class="card-label"><i class="fas fa-undo text-amber"></i> À esquerda</span>
               <span class="card-pct text-amber" id="metric-r-pct">0.0%</span>
             </div>
             <div class="progress-bar-track">
               <div class="progress-bar-fill fill-amber" id="bar-r" style="width: 0%;"></div>
             </div>
             <div class="card-footer-val">
-              <span>Integral ∫_0^{xa} |ψ|² dx:</span>
+              <span>∫ |ψ|² dx à esquerda</span>
               <strong id="metric-r-val" class="font-mono text-bright">0.00000</strong>
             </div>
           </div>
@@ -434,8 +434,8 @@
           <div class="unit-check-pill ok" id="unit-check-pill">
             <div class="check-icon"><i class="fas fa-check-circle"></i></div>
             <div class="check-text">
-              <span>Conservação Quântica:</span>
-              <strong class="font-mono">T + R + P_bar = <span id="metric-t-plus-r">1.00000</span></strong>
+              <span>Probabilidade total restante</span>
+              <strong class="font-mono"><span id="metric-t-plus-r">1.00000</span></strong>
             </div>
           </div>
         </section>
@@ -478,11 +478,11 @@
         <!-- Mini-Canvas de Histórico de Detecção -->
         <section class="telemetry-section">
           <div class="section-meta-between">
-            <span class="section-micro-heading">FLUXO NO DETECTOR TRANSMITIDO T(t)</span>
+            <span class="section-micro-heading">HISTÓRICO DA PROBABILIDADE À DIREITA</span>
             <button type="button" class="btn-text-small" id="btn-clear-detector">Zerar Gráfico</button>
           </div>
           <div class="mini-graph-wrapper">
-            <canvas id="detector-canvas" width="280" height="110"></canvas>
+            <canvas id="detector-canvas" width="280" height="110" role="img" aria-label="Histórico da probabilidade à direita"></canvas>
           </div>
         </section>
 
@@ -494,7 +494,7 @@
               i ∂ψ/∂t = -½ ∂²ψ/∂x² + V(x)ψ
             </div>
             <div class="formula-desc">
-              Resolvida via método implícito <strong>Crank-Nicolson</strong> com operador de Cayley unitário e 
+              Integração por <strong>Crank–Nicolson</strong> e
               <strong>Algoritmo de Thomas (TDMA) Complexo</strong> em tempo estrito <strong>O(N)</strong> por frame.
             </div>
           </div>
@@ -507,6 +507,11 @@
           </button>
         </div>
       </div>
+
+      <details class="model-note">
+        <summary>Como ler as probabilidades</summary>
+        <p>Os valores são integrais de |ψ|² em cada região. A leitura à esquerda inclui o pacote incidente antes do encontro. Compare as duas regiões depois da separação e antes que a absorção nas bordas reduza a norma.</p>
+      </details>
     </aside>
 
   </div>
@@ -520,8 +525,8 @@
         <span class="dot-online"></span> TDMA Tridiagonal Complexo O(N) Estável
       </span>
       <span class="footer-item">Nós: <strong id="footer-nodes" class="font-mono">N = 600</strong></span>
-      <span class="footer-item">Passo: <strong class="font-mono">Δt = 0.05</strong></span>
-      <span class="footer-item">PML: <strong id="footer-pml" class="font-mono">Ativo</strong></span>
+      <span class="footer-item">Passo: <strong class="font-mono">Δt = 0,010 por subpasso</strong></span>
+      <span class="footer-item">Absorção nas bordas: <strong id="footer-pml" class="font-mono">Ativo</strong></span>
     </div>
 
     <div class="footer-right">
@@ -538,6 +543,6 @@
   <div class="quantum-toast" id="quantum-toast" role="status" aria-live="polite"></div>
 
   <!-- Script do Motor Quântico TDSE -->
-  <script src="script.js?v=3"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

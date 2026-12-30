@@ -449,12 +449,13 @@ body.sqlerd-body {
 }
 
 .line-numbers {
-  width: 42px;
+  flex: 0 0 42px;
   padding: 12px 6px 12px 0;
+  white-space: pre;
   background: #09090c;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.55;
   text-align: right;
   user-select: none;
@@ -465,6 +466,7 @@ body.sqlerd-body {
 
 .sql-code-input {
   flex: 1;
+  min-width: 0;
   padding: 12px 14px;
   background: transparent;
   color: #e4e4e7;
@@ -478,6 +480,11 @@ body.sqlerd-body {
   tab-size: 2;
   overflow-y: auto;
   overflow-x: auto;
+}
+
+.sql-code-input:focus-visible {
+  outline: 2px solid #5ed9e3;
+  outline-offset: -2px;
 }
 
 .sql-code-input::placeholder {

@@ -16,6 +16,7 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="waves-body">
   <!-- Header de Instrumentação e Controles Centrais -->
@@ -30,7 +31,7 @@
         </div>
         <div class="brand-text">
           <h1>WaveLab 2D <span class="tag-version">FDTD 2D</span></h1>
-          <p class="brand-subtitle">Mecânica Ondulatória, Difração &amp; Efeito Doppler</p>
+          <p class="brand-subtitle">Interferência, difração e efeito Doppler</p>
         </div>
       </div>
     </div>
@@ -87,21 +88,21 @@
             <i class="fas fa-plane text-emerald"></i>
             <div class="item-info">
               <strong>Doppler Subsônico (M = 0.6)</strong>
-              <small>Compressão frontal de frentes e rarefação traseira</small>
+              <small>As cristas ficam mais juntas à frente da fonte móvel</small>
             </div>
           </button>
           <button type="button" class="dropdown-item" data-preset="doppler-super">
             <i class="fas fa-fighter-jet text-red"></i>
             <div class="item-info">
               <strong>Doppler Supersônico (M = 1.4)</strong>
-              <small>Cone de choque de Mach e onda de choque cônica</small>
+              <small>Frentes de onda concentradas ao longo do ângulo de Mach</small>
             </div>
           </button>
           <button type="button" class="dropdown-item" data-preset="cavity">
             <i class="fas fa-square-full text-violet"></i>
             <div class="item-info">
               <strong>Cavidade Ressonante 2D</strong>
-              <small>Ondas estacionárias e nós de interferência modal</small>
+              <small>A fonte excita o modo (6, 4) numa caixa fechada</small>
             </div>
           </button>
         </div>
@@ -116,19 +117,19 @@
           <div class="dropdown-header">MODOS DE SHADING</div>
           <button type="button" class="dropdown-item active" data-shading="cosmic">
             <i class="fas fa-circle text-cyan"></i>
-            <div class="item-info"><strong>Oceano Ciano &amp; Âmbar (Alto Contraste)</strong><small>Ciano vivo (cristas) / Coral dourado (vales)</small></div>
+            <div class="item-info"><strong>Ciano e âmbar</strong><small>Ciano vivo (cristas) / Coral dourado (vales)</small></div>
           </button>
           <button type="button" class="dropdown-item" data-shading="bipolar">
             <i class="fas fa-circle text-red"></i>
-            <div class="item-info"><strong>Interferometria Cromática</strong><small>Vermelho (+A) / Ciano (-A)</small></div>
+            <div class="item-info"><strong>Vermelho e ciano</strong><small>Vermelho (+A) / Ciano (-A)</small></div>
           </button>
           <button type="button" class="dropdown-item" data-shading="magma">
             <i class="fas fa-circle text-amber"></i>
-            <div class="item-info"><strong>Thermal Magma</strong><small>Branco / Âmbar / Violeta (|u|)</small></div>
+            <div class="item-info"><strong>Magnitude</strong><small>Branco / Âmbar / Violeta (|u|)</small></div>
           </button>
           <button type="button" class="dropdown-item" data-shading="neon">
             <i class="fas fa-circle text-emerald"></i>
-            <div class="item-info"><strong>Laser Holográfico Neon</strong><small>Verde esmeralda fluorescente</small></div>
+            <div class="item-info"><strong>Escala verde</strong><small>Amplitude em escala monocromática</small></div>
           </button>
         </div>
       </div>
@@ -141,7 +142,7 @@
         <button type="button" class="btn btn-icon" id="btn-step" title="Passo Único (S)" aria-label="Avançar Passo">
           <i class="fas fa-step-forward"></i>
         </button>
-        <button type="button" class="btn btn-icon" id="btn-toggle-pml" title="Alternar Absorção de Borda PML" aria-pressed="true">
+        <button type="button" class="btn btn-icon" id="btn-toggle-pml" title="Alternar Absorção de Borda " aria-pressed="true">
           <i class="fas fa-border-style"></i>
         </button>
       </div>
@@ -194,8 +195,8 @@
         </button>
 
         <div class="control-row">
-          <label for="slider-freq">Frequência ω: <span id="val-freq" class="font-mono">0.45 rad/s</span></label>
-          <input type="range" id="slider-freq" min="0.10" max="1.10" value="0.45" step="0.05">
+          <label for="slider-freq">Frequência ω: <span id="val-freq" class="font-mono">0.450 rad/passo</span></label>
+          <input type="range" id="slider-freq" min="0.10" max="1.00" value="0.45" step="0.001">
         </div>
 
         <div class="control-row">
@@ -300,20 +301,20 @@
       <!-- Telemetria Analítica de Young -->
       <div class="sensor-metrics">
         <div class="metric-card">
-          <span class="metric-label">Intensidade Máxima (I_max)</span>
-          <span class="metric-val text-cyan" id="metric-imax">0.000 W/m²</span>
+          <span class="metric-label">Maior média de u²</span>
+          <span class="metric-val text-cyan" id="metric-imax">—</span>
         </div>
         <div class="metric-card">
           <span class="metric-label">Comprimento de Onda Estimado (λ)</span>
-          <span class="metric-val text-amber" id="metric-lambda">~18.2 px</span>
+          <span class="metric-val text-amber" id="metric-lambda">—</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Franjas Claras Detectadas</span>
-          <span class="metric-val text-emerald" id="metric-fringes">5 picos</span>
+          <span class="metric-label">Picos no sensor</span>
+          <span class="metric-val text-emerald" id="metric-fringes">—</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Separação Angular Franjas (Δθ)</span>
-          <span class="metric-val text-bright" id="metric-theta">0.56 rad</span>
+          <span class="metric-label">Primeira franja de Young (teoria)</span>
+          <span class="metric-val text-bright" id="metric-theta">—</span>
         </div>
       </div>
 
@@ -333,6 +334,11 @@
           <i class="fas fa-history"></i> Zerar Histórico do Sensor
         </button>
       </div>
+
+      <details class="model-note">
+        <summary>Como ler o sensor</summary>
+        <p>O gráfico mostra a média de u² em cada ponto do anteparo, em unidades do modelo. A franja indicada usa d·sen θ = λ para incidência simétrica e campo distante. Espera-se concordância aproximada na cubeta finita.</p>
+      </details>
     </aside>
   </main>
 
@@ -341,19 +347,19 @@
     <div class="footer-left">
       <span class="footer-status-pill online"><span class="dot-online"></span> FDTD Solucionador Estável</span>
       <span class="footer-item">Passo: <strong>Δt = 0.05s</strong></span>
-      <span class="footer-item">Velocidade Fase: <strong>c = 1.0 cel/s</strong></span>
-      <span class="footer-item">PML: <strong id="footer-pml-status">Ativo (20 células)</strong></span>
+      <span class="footer-item">Velocidade de onda longa: <strong>c = 10 células/s</strong></span>
+      <span class="footer-item">Borda absorvente: <strong id="footer-pml-status">Ativo (18 células)</strong></span>
     </div>
     <div class="footer-right">
       <span class="footer-item"><kbd>Espaço</kbd> Pause</span>
       <span class="footer-item"><kbd>S</kbd> Passo</span>
       <span class="footer-item"><kbd>C</kbd> Zerar</span>
       <span class="footer-item"><kbd>1-5</kbd> Presets</span>
-      <span class="footer-item">Sandro • Física Computacional UFES</span>
+      <span class="footer-item">Sandro</span>
     </div>
   </footer>
 
   <!-- Script Principal -->
-  <script src="script.js?v=6"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

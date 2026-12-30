@@ -61,7 +61,6 @@
   /* ==========================================================================
      Constantes Físico-Relativísticas
      ========================================================================== */
-  const C_SIM = 14.1421356;    // Velocidade da luz na simulação (unidades/s)
   const C_SIM_SQ = 200.0;      // c_sim² para cálculo de Schwarzschild r_s = 2GM / c²
 
   /* ==========================================================================
@@ -235,6 +234,7 @@
       this.type = options.type || (this.mass >= 3000 ? 'black-hole' : (this.mass >= 500 ? 'star' : 'planet'));
       this.isBlackHole = (this.type === 'black-hole');
       this.isStar = options.isStar || (this.mass >= 500 && !this.isBlackHole);
+      this.isDiskTracer = options.isDiskTracer ?? false;
 
       // Parâmetros Relativísticos de Schwarzschild
       if (this.isBlackHole) {
@@ -301,38 +301,40 @@
     }
 
     drawTrail(ctx) {
-      if (this.trailCount < 2) return;
+      if (this.isDiskTracer || this.trailCount < 2) return;
 
       ctx.save();
       ctx.lineWidth = 1.4;
 
-      for (let i = 0; i < this.trailCount - 1; i++) {
-        // Índice do ponto mais antigo até o mais novo
-        const idx1 = (this.trailHead - this.trailCount + i + this.maxTrail) % this.maxTrail;
-        const idx2 = (idx1 + 1) % this.maxTrail;
-
-        const x1 = this.trailX[idx1];
-        const y1 = this.trailY[idx1];
-        const x2 = this.trailX[idx2];
-        const y2 = this.trailY[idx2];
-
-        // Gradiente decrescente de opacidade (fade out)
-        const alpha = (i / this.trailCount) * 0.7;
-
+      const segments = this.trailCount - 1;
+      const start = (this.trailHead - this.trailCount + this.maxTrail) % this.maxTrail;
+      const bands = Math.min(6, segments);
+      ctx.strokeStyle = this.color;
+      for (let band = 0; band < bands; band++) {
+        const first = Math.floor(band * segments / bands);
+        const last = Math.floor((band + 1) * segments / bands);
+        const from = (start + first) % this.maxTrail;
         ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.strokeStyle = this.color;
-        ctx.globalAlpha = alpha;
+        ctx.moveTo(this.trailX[from], this.trailY[from]);
+        for (let i = first + 1; i <= last; i++) {
+          const index = (start + i) % this.maxTrail;
+          ctx.lineTo(this.trailX[index], this.trailY[index]);
+        }
+        ctx.globalAlpha = 0.7 * (band + 0.5) / bands;
         ctx.stroke();
       }
       ctx.restore();
     }
 
     draw(ctx) {
+      if (this.isDiskTracer) {
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x - 1.25, this.y - 1.25, 2.5, 2.5);
+        return;
+      }
       ctx.save();
 
-      // RENDERIZAÇÃO RELATIVÍSTICA DE BURACO NEGRO (Gargantua / Singularidade)
+      // REFERÊNCIAS VISUAIS DE BURACO NEGRO (Gargantua / Singularidade)
       if (this.isBlackHole) {
         // 1. Lente Gravitacional Falsa: Círculo translúcido com distorção óptica ao redor do horizonte
         ctx.beginPath();
@@ -496,12 +498,12 @@
       this.activeBlackHole = null;
     }
 
-    addBody(body) {
+    addBody(body, recalculate = true) {
       if (body.isBlackHole) {
         body.recalcSchwarzschild(this.G);
       }
       this.bodies.push(body);
-      this.recalculateInitialEnergy();
+      if (recalculate) this.recalculateInitialEnergy();
     }
 
     clear() {
@@ -535,7 +537,7 @@
           const dy = bj.y - bi.y;
           const distSq = dx * dx + dy * dy + epsSq;
           const dist = Math.sqrt(distSq);
-          const forceFactor = (this.G) / (distSq * dist);
+          const forceFactor = distSq === 0 ? 0 : this.G / (distSq * dist);
 
           const ax_i = dx * forceFactor * bj.mass;
           const ay_i = dy * forceFactor * bj.mass;
@@ -550,45 +552,23 @@
       }
     }
 
-    // Algoritmo Simplético Velocity Verlet de 2ª Ordem
+    // Velocity Verlet na forma impulso–deslocamento–impulso.
     integrate(dt) {
-      const n = this.bodies.length;
-      if (n === 0 && this.accretionDebris.length === 0) return;
-
-      // 1. Passo de Posição: x(t + dt) = x(t) + v(t)*dt + 0.5*a(t)*dt²
-      for (let i = 0; i < n; i++) {
-        const b = this.bodies[i];
-        b.x += b.vx * dt + 0.5 * b.ax * dt * dt;
-        b.y += b.vy * dt + 0.5 * b.ay * dt * dt;
-        b.pushTrail();
+      for (const body of this.bodies) {
+        body.vx += 0.5 * body.ax * dt;
+        body.vy += 0.5 * body.ay * dt;
+        body.x += body.vx * dt;
+        body.y += body.vy * dt;
+        body.pushTrail();
       }
 
-      // Armazena acelerações antigas a(t)
-      const oldAx = new Float32Array(n);
-      const oldAy = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        oldAx[i] = this.bodies[i].ax;
-        oldAy[i] = this.bodies[i].ay;
-      }
-
-      // 2. Interações Relativísticas de Schwarzschild & Limite de Roche
-      this.updateRelativisticPhysics(dt);
-
-      // 3. Detecção de Colisão Inelástica Clássica e Fusão de Massas
+      this.updateBlackHoleIllustration(dt);
       this.handleCollisions();
-
-      // 4. Recalcula acelerações nas novas posições a(t + dt)
       this.computeAccelerations();
 
-      // 5. Passo de Velocidade: v(t + dt) = v(t) + 0.5*[a(t) + a(t + dt)]*dt
-      const currentN = this.bodies.length;
-      for (let i = 0; i < currentN; i++) {
-        const b = this.bodies[i];
-        const prevAx = (i < n) ? oldAx[i] : b.ax;
-        const prevAy = (i < n) ? oldAy[i] : b.ay;
-
-        b.vx += 0.5 * (prevAx + b.ax) * dt;
-        b.vy += 0.5 * (prevAy + b.ay) * dt;
+      for (const body of this.bodies) {
+        body.vx += 0.5 * body.ax * dt;
+        body.vy += 0.5 * body.ay * dt;
       }
 
       // 6. Atualização de Telemetria (Energia e Baricentro)
@@ -599,7 +579,7 @@
     }
 
     // Módulo Relativístico de Buracos Negros: Schwarzschild, Fótons, Roche e Acreção
-    updateRelativisticPhysics(dt) {
+    updateBlackHoleIllustration(dt) {
       // Identifica singularidades ativas
       const blackHoles = [];
       for (let i = 0; i < this.bodies.length; i++) {
@@ -769,7 +749,7 @@
           const dist = Math.hypot(dx, dy);
 
           // Teste de sobreposição de superfícies
-          if (dist < (bi.radius + bj.radius) * 0.85) {
+          if (dist <= bi.radius + bj.radius) {
             this.totalCollisions++;
 
             // Define corpo dominante (maior massa absorve o menor)
@@ -788,14 +768,16 @@
 
             // Conservação de volume: R_novo = cbrt(R1³ + R2³)
             dominant.mass = totalMass;
-            dominant.radius = dominant.calculateRadius(totalMass);
+            dominant.radius = Math.cbrt(dominant.radius ** 3 + absorbed.radius ** 3);
             dominant.isStar = dominant.mass >= 500;
+            dominant.isDiskTracer = dominant.isDiskTracer && absorbed.isDiskTracer;
             dominant.color = dominant.determineColor(totalMass);
 
             // Emissão de fagulhas de impacto
-            this.spawnCollisionExplosion(dominant.x, dominant.y, dominant.color);
+            if (!dominant.isDiskTracer) this.spawnCollisionExplosion(dominant.x, dominant.y, dominant.color);
 
             mergedIndices.add(absorbedIndex);
+            if (absorbedIndex === i) break;
           }
         }
       }
@@ -893,9 +875,8 @@
 
       // Energia Mecânica e Desvio Percentual
       this.currentEnergy = this.calculateTotalEnergy();
-      if (Math.abs(this.initialEnergy) > 1e-5) {
-        this.deltaEnergyPercent = ((this.currentEnergy - this.initialEnergy) / Math.abs(this.initialEnergy)) * 100;
-      }
+      this.deltaEnergyPercent = Math.abs(this.initialEnergy) > 1e-10
+        ? (this.currentEnergy - this.initialEnergy) / Math.abs(this.initialEnergy) * 100 : null;
     }
   }
 
@@ -1075,18 +1056,20 @@
       // Presets Dropdown
       this.btnPresetsToggle.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.btnPresetsToggle.parentElement.classList.toggle('open');
+        const open = this.btnPresetsToggle.parentElement.classList.toggle('open');
+        this.btnPresetsToggle.setAttribute('aria-expanded', String(open));
       });
 
-      window.addEventListener('click', () => {
+      const closePresets = () => {
         this.btnPresetsToggle.parentElement.classList.remove('open');
-      });
+        this.btnPresetsToggle.setAttribute('aria-expanded', 'false');
+      };
+      window.addEventListener('click', closePresets);
 
       document.querySelectorAll('#presets-dropdown-menu .dropdown-item').forEach(item => {
         item.addEventListener('click', () => {
-          const presetName = item.getAttribute('data-preset');
-          this.loadPreset(presetName);
-          this.btnPresetsToggle.parentElement.classList.remove('open');
+          closePresets();
+          this.loadPreset(item.dataset.preset);
         });
       });
 
@@ -1183,8 +1166,10 @@
       window.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT') return;
 
+        if (/^[1-7]$/.test(e.key) || e.key === 'Escape') closePresets();
         switch (e.key) {
           case ' ':
+            if (e.target.closest?.('button, a, summary')) return;
             e.preventDefault();
             this.togglePlay();
             break;
@@ -1267,9 +1252,15 @@
       this.showToast(this.isPlaying ? 'Simulação Ativa' : 'Simulação Pausada');
     }
 
+    advanceSimulation() {
+      const steps = Math.ceil(this.timeSpeed);
+      const dt = this.baseDt * this.timeSpeed / steps;
+      for (let step = 0; step < steps; step++) this.engine.integrate(dt);
+    }
+
     stepForward() {
       if (!this.isPlaying) {
-        this.engine.integrate(this.baseDt * this.timeSpeed);
+        this.advanceSimulation();
         this.showToast('Passo Unitário Δt');
       }
     }
@@ -1392,7 +1383,7 @@
       let angle = Math.atan2(dragVector.y, dragVector.x) * (180 / Math.PI);
       if (angle < 0) angle += 360;
 
-      this.launchAimV.textContent = `v: ${v.toFixed(2)} km/s`;
+      this.launchAimV.textContent = `v: ${v.toFixed(2)} u./s`;
       this.launchAimAngle.textContent = `θ: ${Math.round(angle)}°`;
 
       this.launchAimHud.style.left = `${sx + 16}px`;
@@ -1414,6 +1405,11 @@
     /* ========================================================================
        Presets da Mecânica Celeste Clássica & Caótica
        ======================================================================== */
+    circularSpeed(totalMass, distance) {
+      const softenedDistance = Math.hypot(distance, this.engine.softening);
+      return distance * Math.sqrt(this.engine.G * totalMass / softenedDistance ** 3);
+    }
+
     loadPreset(presetName) {
       this.currentPreset = presetName;
       this.engine.clear();
@@ -1421,6 +1417,9 @@
       this.camera.x = 0;
       this.camera.y = 0;
       this.camera.zoom = 1.0;
+      this.engine.softening = presetName === 'figure-eight' ? 0 : 15;
+      this.inputSofteningEps.value = this.engine.softening;
+      this.valSofteningEps.textContent = `${this.engine.softening} px`;
 
       switch (presetName) {
         case 'solar': {
@@ -1442,7 +1441,7 @@
 
           // Mercúrio
           const dMerc = 80;
-          const vMerc = Math.sqrt((this.engine.G * sun.mass) / dMerc);
+          const vMerc = this.circularSpeed(sun.mass + 3, dMerc);
           const mercury = new CelestialBody({
             name: 'Mercúrio',
             x: 0,
@@ -1456,26 +1455,27 @@
 
           // Terra
           const dEarth = 175;
-          const vEarth = Math.sqrt((this.engine.G * sun.mass) / dEarth);
+          const vEarth = this.circularSpeed(sun.mass + 320, dEarth);
           const earth = new CelestialBody({
             name: 'Terra',
             x: 0,
             y: -dEarth,
             vx: vEarth,
             vy: 0,
-            mass: 14,
+            mass: 320,
             radius: 6.5,
             color: '#34d399'
           });
 
           // Lua (orbitando a Terra)
-          const dMoon = 16;
-          const vMoonRel = Math.sqrt((this.engine.G * earth.mass) / dMoon);
+          // Lua ilustrativa com separação e massa terrestre ajustadas para manter a órbita local.
+          const dMoon = 17;
+          const vMoonRel = this.circularSpeed(earth.mass + 0.6, dMoon);
           const moon = new CelestialBody({
             name: 'Lua',
             x: 0,
             y: -dEarth - dMoon,
-            vx: vEarth + vMoonRel,
+            vx: vEarth - vMoonRel,
             vy: 0,
             mass: 0.6,
             radius: 2.5,
@@ -1484,7 +1484,7 @@
 
           // Marte
           const dMars = 265;
-          const vMars = Math.sqrt((this.engine.G * sun.mass) / dMars);
+          const vMars = this.circularSpeed(sun.mass + 7, dMars);
           const mars = new CelestialBody({
             name: 'Marte',
             x: 0,
@@ -1501,7 +1501,11 @@
           this.engine.addBody(earth);
           this.engine.addBody(moon);
           this.engine.addBody(mars);
-          this.showToast('Preset: Sistema Solar Interno');
+          const totalMass = this.engine.bodies.reduce((sum, body) => sum + body.mass, 0);
+          const centerVx = this.engine.bodies.reduce((sum, body) => sum + body.mass * body.vx, 0) / totalMass;
+          for (const body of this.engine.bodies) body.vx -= centerVx;
+          this.engine.recalculateInitialEnergy();
+          this.showToast('Sistema Solar fora de escala');
           break;
         }
 
@@ -1557,8 +1561,9 @@
           // Parâmetros matemáticos canônicos da solução em 8
           const x1 = 0.97000436 * scale;
           const y1 = -0.24308753 * scale;
-          const vx1 = 0.46620531 * (scale / 100) * 1.34;
-          const vy1 = 0.43236573 * (scale / 100) * 1.34;
+          const velocityScale = Math.sqrt(this.engine.G * m / scale);
+          const vx1 = 0.466203685 * velocityScale;
+          const vy1 = 0.43236573 * velocityScale;
 
           const b1 = new CelestialBody({
             name: 'Coreografia 1',
@@ -1631,11 +1636,11 @@
           this.engine.addBody(coreB);
 
           // Disco estelar da Galáxia A
-          for (let r = 35; r <= 130; r += 16) {
-            const starsInRing = Math.round(r / 6);
+          for (let r = 35; r <= 130; r += 20) {
+            const starsInRing = Math.round(r / 9);
             for (let i = 0; i < starsInRing; i++) {
               const ang = (i / starsInRing) * Math.PI * 2;
-              const vOrb = Math.sqrt((this.engine.G * coreMassA) / r);
+              const vOrb = this.circularSpeed(coreMassA, r);
               this.engine.addBody(new CelestialBody({
                 x: coreA.x + Math.cos(ang) * r,
                 y: coreA.y + Math.sin(ang) * r,
@@ -1643,17 +1648,18 @@
                 vy: coreA.vy + Math.cos(ang) * vOrb,
                 mass: 0.8,
                 radius: 2.2,
-                color: '#bae6fd'
-              }));
+                color: '#bae6fd',
+                isDiskTracer: true
+              }), false);
             }
           }
 
           // Disco estelar da Galáxia B
-          for (let r = 35; r <= 120; r += 16) {
-            const starsInRing = Math.round(r / 6);
+          for (let r = 35; r <= 120; r += 20) {
+            const starsInRing = Math.round(r / 9);
             for (let i = 0; i < starsInRing; i++) {
               const ang = (i / starsInRing) * Math.PI * 2;
-              const vOrb = Math.sqrt((this.engine.G * coreMassB) / r);
+              const vOrb = this.circularSpeed(coreMassB, r);
               this.engine.addBody(new CelestialBody({
                 x: coreB.x + Math.cos(ang) * r,
                 y: coreB.y + Math.sin(ang) * r,
@@ -1661,12 +1667,14 @@
                 vy: coreB.vy + Math.cos(ang) * vOrb,
                 mass: 0.8,
                 radius: 2.2,
-                color: '#fed7aa'
-              }));
+                color: '#fed7aa',
+                isDiskTracer: true
+              }), false);
             }
           }
 
-          this.showToast('Preset: Colisão Galáctica');
+          this.engine.recalculateInitialEnergy();
+          this.showToast('Encontro de galáxias');
           break;
         }
 
@@ -1675,7 +1683,7 @@
           this.camera.zoom = 1.0;
           const starMass = 3200;
           const sep = 55;
-          const vOrbStar = Math.sqrt((this.engine.G * starMass) / (4 * sep));
+          const vOrbStar = this.circularSpeed(2 * starMass, 2 * sep) / 2;
 
           const star1 = new CelestialBody({
             name: 'Estrela Alfa',
@@ -1703,7 +1711,7 @@
 
           // Planeta circumbinário externo
           const dPlan = 230;
-          const vOrbPlan = Math.sqrt((this.engine.G * (starMass * 2)) / dPlan);
+          const vOrbPlan = this.circularSpeed(starMass * 2, dPlan);
           const planet = new CelestialBody({
             name: 'Tatooine',
             x: 0,
@@ -1764,7 +1772,7 @@
 
           // Planetas em órbitas relativísticas estáveis externas (Teorema de Birkhoff)
           const dMiller = 295;
-          const vMiller = Math.sqrt((this.engine.G * bhMass) / dMiller);
+          const vMiller = this.circularSpeed(bhMass + 8, dMiller);
           const miller = new CelestialBody({
             name: 'Planeta Miller',
             x: 0,
@@ -1777,14 +1785,14 @@
           });
 
           const dMann = 430;
-          const vMann = Math.sqrt((this.engine.G * bhMass) / dMann);
+          const vMann = this.circularSpeed(bhMass + 14, dMann);
           const mann = new CelestialBody({
             name: 'Planeta Mann',
             x: 0,
             y: -dMann,
             vx: vMann,
             vy: 0,
-            mass: 14,
+            mass: 320,
             radius: 6.5,
             color: '#34d399'
           });
@@ -1830,6 +1838,7 @@
           break;
         }
       }
+      this.camera.zoom *= Math.min(1, this.width / 800, this.height / 520);
     }
 
     /* ========================================================================
@@ -1844,7 +1853,7 @@
 
       // 3. Integração Física (se não estiver pausado)
       if (this.isPlaying) {
-        this.engine.integrate(this.baseDt * this.timeSpeed);
+        this.advanceSimulation();
       }
 
       // Aplica Matriz de Visualização da Câmera
@@ -1985,14 +1994,17 @@
 
       // Energia Total formatada
       const E = this.engine.currentEnergy;
-      this.telemetryEnergyVal.textContent = `${E.toExponential(3)} J`;
+      this.telemetryEnergyVal.textContent = `${E.toExponential(3)} u. de energia`;
 
       // Conservação de Energia ΔE/E₀
       const delta = this.engine.deltaEnergyPercent;
       const deltaAbs = Math.abs(delta);
       this.telemetryDeltaEnergy.textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(3)}%`;
 
-      if (deltaAbs < 0.05) {
+      if (delta === null || this.engine.totalCollisions > 0 || this.engine.activeBlackHole) {
+        this.telemetryDeltaEnergy.textContent = '—';
+        this.telemetryDeltaEnergy.className = 'conservation-badge';
+      } else if (deltaAbs < 0.05) {
         this.telemetryDeltaEnergy.className = 'conservation-badge good';
       } else {
         this.telemetryDeltaEnergy.className = 'conservation-badge warn';
@@ -2009,7 +2021,7 @@
           const bh = this.engine.activeBlackHole;
           this.telemetrySchwarzschildVal.textContent = `Rs: ${bh.rs.toFixed(1)} px | Rph: ${bh.rph.toFixed(1)} px`;
         } else {
-          this.telemetrySchwarzschildVal.textContent = 'Inativo (Espaço Newtoniano)';
+          this.telemetrySchwarzschildVal.textContent = '—';
         }
       }
 
@@ -2035,9 +2047,10 @@
 
     startLoop() {
       const loop = () => {
+        requestAnimationFrame(loop);
+        if (this.btnPresetsToggle.getAttribute('aria-expanded') === 'true') return;
         this.render();
         this.updateFps();
-        requestAnimationFrame(loop);
       };
       requestAnimationFrame(loop);
     }

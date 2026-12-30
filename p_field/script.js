@@ -16,6 +16,7 @@
   const EPSILON_SQ = 144.0;     // Suavização do núcleo de carga (epsilon = 12 px) para evitar singularidades
   const SUB_STEPS = 8;          // Subpassos temporais por quadro para alta fidelidade
   const DT = 0.04;              // Passo de tempo base
+  const AIM_SCALE = 6;
   const MAX_TRAIL_LENGTH = 180; // Comprimento máximo do rastro da partícula
 
   /* ==========================================================================
@@ -142,12 +143,14 @@
       }
     }
 
+    if (state.activePreset === 'exb-drift') Ey += 55;
+
     // 3. Campo elétrico cruzado no seletor de velocidades do Espectrômetro
     if (state.spectrometer.active) {
       const spec = state.spectrometer;
       // Região do seletor: x < splitX e no canal central
       if (x < spec.splitX && Math.abs(y - canvas.height / 2) < 55) {
-        Ey += spec.eFieldSelector;
+        Ey -= spec.eFieldSelector;
       }
     }
 
@@ -271,16 +274,16 @@
       const p = state.particles[i];
 
       // 1. Meio passo elétrico: v^- = v^t + (q E / m) * (dt / 2)
-      const field = getElectricFieldAt(p.x, p.y);
       const qOverM = p.q / p.m;
       const halfDt = subDt * 0.5;
+      const field = getElectricFieldAt(p.x + p.vx * halfDt, p.y + p.vy * halfDt);
 
       const vxMinus = p.vx + qOverM * field.Ex * halfDt;
       const vyMinus = p.vy + qOverM * field.Ey * halfDt;
 
-      // 2. Rotação Magnética exata (sem ganho espúrio de energia)
+      // A rotação magnética de Boris preserva o módulo da velocidade.
       // t = (q B / m) * (dt / 2) * z_hat
-      const tz = qOverM * Bz * halfDt;
+      const tz = -qOverM * Bz * halfDt; // O eixo y do Canvas aponta para baixo.
       const tSq = tz * tz;
 
       // v' = v^- + v^- x t = (vxMinus + vyMinus * tz, vyMinus - vxMinus * tz)
@@ -295,14 +298,16 @@
       const vyPlus = vyMinus - vxPrime * sFactor;
 
       // 3. Segundo meio passo elétrico: v^{t+dt} = v^+ + (q E / m) * (dt / 2)
-      p.vx = vxPlus + qOverM * field.Ex * halfDt;
-      p.vy = vyPlus + qOverM * field.Ey * halfDt;
+      const nextVx = vxPlus + qOverM * field.Ex * halfDt;
+      const nextVy = vyPlus + qOverM * field.Ey * halfDt;
 
-      // 4. Atualização de Posição: r^{t+dt} = r^t + v^{t+dt} * dt
+      // Deslocamento trapezoidal com as velocidades antes e depois da rotação.
       const prevX = p.x;
       const prevY = p.y;
-      p.x += p.vx * subDt;
-      p.y += p.vy * subDt;
+      p.x += (p.vx + nextVx) * halfDt;
+      p.y += (p.vy + nextVy) * halfDt;
+      p.vx = nextVx;
+      p.vy = nextVy;
 
       // Colisões e Absorções Físicas no Espectrômetro de Massa
       if (state.spectrometer.active) {
@@ -311,9 +316,12 @@
         const cy = canvas.height / 2;
         const slitHalf = spec.slitAperture || 18;
 
+        const crossed = (prevX < splitX && p.x >= splitX) || (prevX > splitX && p.x <= splitX);
+        const slitY = crossed ? prevY + (p.y - prevY) * (splitX - prevX) / (p.x - prevX) : p.y;
+
         // A. Colisão com o anteparo colimador vindo da esquerda (bloqueio do feixe)
         if (prevX < splitX && p.x >= splitX) {
-          if (Math.abs(p.y - cy) > slitHalf) {
+          if (Math.abs(slitY - cy) > slitHalf) {
             // Não passou pelo orifício da fenda: absorve no anteparo
             state.particles.splice(i, 1);
             continue;
@@ -321,11 +329,11 @@
         }
 
         // B. Colisão com a placa detectora fotográfica no retorno do semicírculo magnético
-        if (prevX >= splitX && p.x <= splitX && p.vx < 0) {
+        if (crossed && p.vx < 0 && Math.abs(slitY - cy) > slitHalf) {
           if (!spec.detectorHits) spec.detectorHits = [];
           spec.detectorHits.push({
             x: splitX,
-            y: p.y,
+            y: slitY,
             type: p.typeKey || (p.q < 0 ? 'electron' : 'proton'),
             color: p.color,
             time: performance.now()
@@ -406,17 +414,13 @@
         }
         break;
 
-      case 'faraday-cage':
-        // A cada ~30 quadros (~0.5s), dispara sondas de teste:
-        // Sonda central: passa por dentro da gaiola (comprova E = 0 e movimento reto por inércia)
-        // Sondas periféricas: passam fora da gaiola (mostram a deflexão pelo campo elétrico externo)
+      case 'charge-ring':
         if (state.streamTimer % 30 === 0 && state.particles.length < 18) {
           streamAlternator++;
           const pType = (streamAlternator % 4 < 2) ? 'electron' : 'proton';
           const isCentral = (streamAlternator % 2 === 0);
 
           if (isCentral) {
-            // Sonda central (atravessa o interior blindado em linha reta)
             spawnParticle(30, cy, 65, 0, pType);
           } else {
             // Sonda periférica (passa pelo lado de fora da gaiola para evidenciar o campo externo)
@@ -443,7 +447,6 @@
         break;
 
       default:
-        // Dipolo, Gaiola de Faraday ou montagem livre:
         // A cada ~28 quadros (~0.45s), dispara partícula alternando entre Elétron e Próton
         if (state.streamTimer % 28 === 0 && state.particles.length < 24) {
           const pType = (streamAlternator % 2 === 0) ? 'electron' : 'proton';
@@ -498,7 +501,7 @@
   /* 1. Grade do Campo Magnético */
   function renderMagneticGrid() {
     const Bz = state.bField;
-    if (Math.abs(Bz) < 0.05) return;
+    if (Bz === 0) return;
 
     ctx.save();
     const isEntering = Bz < 0; // Entrando: \otimes (violeta), Saindo: \odot (rosa)
@@ -651,7 +654,7 @@
       ctx.font = '11px JetBrains Mono, monospace';
       ctx.fillText('Dee 1', cx - radius * 0.55, cy - radius * 0.85);
       ctx.fillText('Dee 2', cx + radius * 0.35, cy - radius * 0.85);
-      ctx.fillText(`Gap E(t) = ${(eOsc).toFixed(0)} V/m`, cx - 45, cy + radius + 18);
+      ctx.fillText(`Gap E(t) = ${(eOsc).toFixed(0)} u.`, cx - 45, cy + radius + 18);
       ctx.restore();
     }
 
@@ -695,35 +698,27 @@
       // Labels informativas
       ctx.fillStyle = '#f59e0b';
       ctx.font = '10px JetBrains Mono, monospace';
-      ctx.fillText('+ Placa Superior (+V)', 42, cy - 56);
+      ctx.fillText('Placa superior (−)', 42, cy - 56);
       ctx.fillStyle = '#06b6d4';
-      ctx.fillText('- Placa Inferior (-V)', 42, cy + 66);
+      ctx.fillText('Placa inferior (+)', 42, cy + 66);
       ctx.fillStyle = '#e4e4e7';
       ctx.fillText('Fenda Colimadora', splitX - 110, cy + 4);
 
       ctx.fillStyle = 'rgba(56, 189, 248, 0.9)';
       ctx.fillText('Placa Detectora (Filme)', splitX + 8, 54);
 
-      // Posições teóricas dos picos de absorção espectral (diâmetro d = 2 * r_L = 2 * m * v / (q * B))
-      const rLe = (1.0 * 90.0) / 1.25;      // r_L = 72 px (Elétron curva para baixo)
-      const rLp = (1.75 * 90.0) / 1.25;     // r_L = 126 px (Próton curva para cima)
-      const yTargetElectron = cy + 2 * rLe;  // cy + 144 px (Abaixo da fenda)
-      const yTargetProton = cy - 2 * rLp;    // cy - 252 px (Acima da fenda)
-
-      // Rótulos alinhados exatamente com o ponto físico de impacto de cada partícula
-      ctx.font = '10px JetBrains Mono, monospace';
-
-      // 1. Alvo e Rótulo do Próton (Para CIMA da fenda)
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.15)';
-      ctx.fillRect(splitX, yTargetProton - 7, 10, 14);
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(`◄ Pico Próton (p⁺) [d = ${(2 * rLp).toFixed(0)} px]`, splitX + 16, yTargetProton + 4);
-
-      // 2. Alvo e Rótulo do Elétron (Para BAIXO da fenda)
-      ctx.fillStyle = 'rgba(6, 182, 212, 0.15)';
-      ctx.fillRect(splitX, yTargetElectron - 7, 10, 14);
-      ctx.fillStyle = '#06b6d4';
-      ctx.fillText(`◄ Pico Elétron (e⁻) [d = ${(2 * rLe).toFixed(0)} px]`, splitX + 16, yTargetElectron + 4);
+      if (state.bField > 0) {
+        const speedOverB = spec.eFieldSelector / state.bField ** 2;
+        ctx.font = '10px JetBrains Mono, monospace';
+        for (const type of ['proton', 'electron']) {
+          const particle = PARTICLE_SPECIES[type];
+          const diameter = 2 * speedOverB * particle.m / particle.q;
+          const y = cy + diameter;
+          ctx.fillStyle = particle.color;
+          ctx.fillRect(splitX, y - 1, 10, 2);
+          ctx.fillText(`${particle.name} · ${Math.abs(diameter).toFixed(0)} px`, splitX + 16, y + 4);
+        }
+      }
 
       // 3. Renderiza marcas de detecção dos impactos acumulados
       if (spec.detectorHits && spec.detectorHits.length > 0) {
@@ -752,51 +747,15 @@
       ctx.restore();
     }
 
-    // C. Gaiola de Faraday: Destaque visual da Zona Blindada
-    if (state.activePreset === 'faraday-cage') {
+    if (state.activePreset === 'charge-ring') {
       const cx = canvas.width / 2;
       const cy = canvas.height / 2;
-      const cageRadius = 130;
-
+      const field = getElectricFieldAt(cx, cy);
       ctx.save();
-      // Disco suave indicando interior blindado
-      const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, cageRadius - 15);
-      grad.addColorStop(0, 'rgba(16, 185, 129, 0.08)');
-      grad.addColorStop(0.85, 'rgba(16, 185, 129, 0.03)');
-      grad.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
-
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, cageRadius - 15, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Borda pontilhada da blindagem
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.arc(cx, cy, cageRadius - 18, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Badge didático no centro da gaiola
-      ctx.fillStyle = 'rgba(14, 14, 18, 0.88)';
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
-      ctx.lineWidth = 1;
-      const boxW = 190;
-      const boxH = 46;
-      ctx.fillRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
-      ctx.strokeRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH);
-
-      ctx.fillStyle = '#10b981';
-      ctx.font = 'bold 11px JetBrains Mono, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('🛡️ ZONA BLINDADA', cx, cy - 8);
-
       ctx.fillStyle = '#a1a1aa';
-      ctx.font = '10px Inter, sans-serif';
-      ctx.fillText('E ≈ 0 N/C • Força Nula (Inércia)', cx, cy + 12);
-
+      ctx.font = '12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`Centro: |E| = ${Math.hypot(field.Ex, field.Ey).toFixed(3)} u.`, cx, cy - 12);
       ctx.restore();
     }
   }
@@ -835,7 +794,7 @@
       // Label de carga
       ctx.fillStyle = '#fafafa';
       ctx.font = '10px JetBrains Mono, monospace';
-      ctx.fillText(`${c.q > 0 ? '+' : ''}${c.q.toFixed(1)} μC`, c.x, c.y + radius + 12);
+      ctx.fillText(`${c.q > 0 ? '+' : ''}${c.q.toFixed(1)} u.`, c.x, c.y + radius + 12);
       ctx.restore();
     }
   }
@@ -875,8 +834,8 @@
     const { x: cx, y: cy } = state.aimCurrent;
 
     // Vetor disparado na direção oposta ao estilingue (ou direta)
-    const vx = (cx - sx) * 8.0;
-    const vy = (cy - sy) * 8.0;
+    const vx = (cx - sx) * AIM_SCALE;
+    const vy = (cy - sy) * AIM_SCALE;
     const speed = Math.hypot(vx, vy);
     const angle = Math.atan2(cy - sy, cx - sx);
 
@@ -904,11 +863,13 @@
       const elV = document.getElementById('hud-aim-v');
       const elTheta = document.getElementById('hud-aim-theta');
       const elF = document.getElementById('hud-aim-f');
-      if (elV) elV.textContent = `${Math.round(speed * 20)} km/s`;
+      if (elV) elV.textContent = `${speed.toFixed(1)} px/s`;
       if (elTheta) elTheta.textContent = `${(angle * 180 / Math.PI).toFixed(1)}°`;
       if (elF) {
-        const estF = Math.abs(state.bField) * speed * 0.1;
-        elF.textContent = `${estF.toFixed(2)} pN`;
+        const field = getElectricFieldAt(sx, sy);
+        const charge = PARTICLE_SPECIES[state.selectedParticleType].q;
+        const force = Math.abs(charge) * Math.hypot(field.Ex - vy * state.bField, field.Ey + vx * state.bField);
+        elF.textContent = `${force.toFixed(2)} u.`;
       }
     }
   }
@@ -963,32 +924,32 @@
 
     // Atualiza métricas
     const elKinetic = document.getElementById('metric-kinetic');
-    if (elKinetic) elKinetic.textContent = `${(totalKinetic * 0.1).toFixed(2)} keV`;
+    if (elKinetic) elKinetic.textContent = `${totalKinetic.toFixed(1)} u. de energia`;
 
     // Raio de Larmor teórico: r_L = m v / (|q| B)
     const elLarmor = document.getElementById('metric-larmor');
     const elFc = document.getElementById('metric-fcyclotron');
     const bAbs = Math.abs(state.bField);
 
-    if (bAbs > 0.05 && state.particles.length > 0) {
+    if (bAbs > 0 && state.particles.length > 0) {
       const p0 = state.particles[0];
       const v0 = Math.hypot(p0.vx, p0.vy);
       const rL = (p0.m * v0) / (Math.abs(p0.q) * bAbs);
       if (elLarmor) elLarmor.textContent = `~${rL.toFixed(1)} px`;
 
       // Frequência de ciclotron f_c = q B / (2pi m)
-      const fc = (Math.abs(p0.q) * bAbs) / (2 * Math.PI * p0.m) * 10;
-      if (elFc) elFc.textContent = `${fc.toFixed(2)} MHz`;
+      const fc = (Math.abs(p0.q) * bAbs) / (2 * Math.PI * p0.m);
+      if (elFc) elFc.textContent = `${fc.toFixed(2)} Hz`;
     } else {
-      if (elLarmor) elLarmor.textContent = bAbs < 0.05 ? '∞ (B = 0)' : '—';
-      if (elFc) elFc.textContent = bAbs < 0.05 ? '0.00 MHz' : '—';
+      if (elLarmor) elLarmor.textContent = bAbs === 0 ? '∞ (B = 0)' : '—';
+      if (elFc) elFc.textContent = bAbs === 0 ? '0.00 Hz' : '—';
     }
 
     // Balanço de carga
     let netCharge = 0;
     for (let c of state.charges) netCharge += c.q;
     const elChargeBal = document.getElementById('metric-charge-balance');
-    if (elChargeBal) elChargeBal.textContent = `${netCharge >= 0 ? '+' : ''}${netCharge.toFixed(2)} μC`;
+    if (elChargeBal) elChargeBal.textContent = `${netCharge >= 0 ? '+' : ''}${netCharge.toFixed(2)} u.`;
 
     // Telemetria no header
     const statCharges = document.getElementById('stat-charges');
@@ -996,7 +957,7 @@
     const statParticles = document.getElementById('stat-particles');
 
     if (statCharges) statCharges.textContent = state.charges.length;
-    if (statBz) statBz.textContent = `${state.bField.toFixed(2)} T`;
+    if (statBz) statBz.textContent = `${state.bField.toFixed(2)} u.`;
     if (statParticles) statParticles.textContent = state.particles.length;
   }
 
@@ -1009,6 +970,10 @@
     state.particles = [];
     state.cyclotron.active = false;
     state.spectrometer.active = false;
+    state.time = 0;
+    state.streamTimer = 0;
+    streamAlternator = 0;
+    energyHistory.length = 0;
 
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
@@ -1025,7 +990,7 @@
         if (pDesc) pDesc.textContent = 'O mapa clássico de Faraday com duas cargas pontuais opostas. As linhas de campo elétrico emanam do polo positivo e convergem no polo negativo, cortando ortogonalmente as superfícies equipotenciais pontilhadas.';
         break;
 
-      case 'faraday-cage':
+      case 'charge-ring':
         state.bField = 0.0;
         const numCage = 10;
         const cageRadius = 130;
@@ -1037,15 +1002,15 @@
             q: 2.0
           });
         }
-        if (pTitle) pTitle.textContent = 'Gaiola de Faraday (Blindagem Eletrostática)';
-        if (pDesc) pDesc.textContent = 'O Teorema de Gauss demonstra que a superposição dos campos de todas as cargas do anel se anula perfeitamente no interior (∑E = 0). As partículas que entram na zona blindada não sofrem força elétrica (F = q·E = 0) e viajam em linha reta por inércia! As partículas que passam por fora sofrem forte deflexão pelas cargas.';
+        if (pTitle) pTitle.textContent = 'Anel de cargas fixas';
+        if (pDesc) pDesc.textContent = 'Por simetria, as contribuições das dez cargas se cancelam no centro do anel. Arraste uma carga para quebrar a simetria e veja o campo no centro mudar.';
         break;
 
       case 'cyclotron':
         state.bField = 1.30;
         state.cyclotron.active = true;
         state.cyclotron.gapX = cx;
-        state.cyclotron.omegaC = 1.30 / 1.75; // omega_c = qB / m para proton (m = 1.75)
+        state.cyclotron.omegaC = state.bField / PARTICLE_SPECIES.proton.m;
         state.currentTool = 'select-move';
         // Injeta próton no centro para iniciar espiral acelerada
         spawnParticle(cx - 5, cy, 30, 0, 'proton');
@@ -1070,11 +1035,7 @@
 
       case 'exb-drift':
         state.bField = 1.20;
-        // Cria arranjo de placas superior positiva e inferior negativa
-        for (let x = 80; x < canvas.width - 80; x += 60) {
-          state.charges.push({ x, y: cy - 140, q: 3.0 });
-          state.charges.push({ x, y: cy + 140, q: -3.0 });
-        }
+        state.showGridVectors = true;
         spawnParticle(cx - 100, cy, 0, 0, 'proton');
         spawnParticle(cx - 100, cy - 30, 0, 0, 'electron');
         if (pTitle) pTitle.textContent = 'Deriva de Plasma E × B';
@@ -1090,14 +1051,14 @@
     const vB = document.getElementById('val-b-field');
     if (sB && vB) {
       sB.value = state.bField;
-      vB.textContent = `${state.bField.toFixed(2)} T`;
+      vB.textContent = `${state.bField.toFixed(2)} u.`;
     }
 
     const sMag = document.getElementById('slider-charge-mag');
     const vMag = document.getElementById('val-charge-mag');
     if (sMag && vMag) {
       sMag.value = state.chargeMagnitude;
-      vMag.textContent = `${state.chargeMagnitude.toFixed(1)} μC`;
+      vMag.textContent = `${state.chargeMagnitude.toFixed(1)} u.`;
     }
 
     const sSeeds = document.getElementById('slider-seeds-count');
@@ -1111,7 +1072,7 @@
     const vSpeed = document.getElementById('val-particle-speed');
     if (sSpeed && vSpeed) {
       sSpeed.value = state.particleSpeed;
-      vSpeed.textContent = `${state.particleSpeed} km/s`;
+      vSpeed.textContent = `${(state.particleSpeed * 0.05).toFixed(1)} px/s`;
     }
 
     const toolBtns = document.querySelectorAll('.tool-btn');
@@ -1129,21 +1090,21 @@
     const hudSym = document.getElementById('b-hud-symbol');
     const hudTxt = document.getElementById('b-hud-text');
 
-    if (Math.abs(Bz) < 0.05) {
+    if (Bz === 0) {
       if (bIcon) bIcon.textContent = '○';
       if (bText) bText.textContent = 'Campo B Desativado (B_z = 0)';
       if (hudSym) hudSym.textContent = '○';
-      if (hudTxt) hudTxt.textContent = 'B_z = 0.00 T';
+      if (hudTxt) hudTxt.textContent = 'B_z = 0.00 u.';
     } else if (Bz < 0) {
       if (bIcon) bIcon.textContent = '⊗';
-      if (bText) bText.textContent = `Entrando no Plano (Bz = ${Bz.toFixed(2)} T)`;
+      if (bText) bText.textContent = `Entrando no Plano (Bz = ${Bz.toFixed(2)} u.)`;
       if (hudSym) hudSym.textContent = '⊗';
-      if (hudTxt) hudTxt.textContent = `B_z = ${Bz.toFixed(2)} T`;
+      if (hudTxt) hudTxt.textContent = `B_z = ${Bz.toFixed(2)} u.`;
     } else {
       if (bIcon) bIcon.textContent = '⊙';
-      if (bText) bText.textContent = `Saindo do Plano (Bz = +${Bz.toFixed(2)} T)`;
+      if (bText) bText.textContent = `Saindo do Plano (Bz = +${Bz.toFixed(2)} u.)`;
       if (hudSym) hudSym.textContent = '⊙';
-      if (hudTxt) hudTxt.textContent = `B_z = +${Bz.toFixed(2)} T`;
+      if (hudTxt) hudTxt.textContent = `B_z = +${Bz.toFixed(2)} u.`;
     }
   }
 
@@ -1152,8 +1113,8 @@
      ========================================================================== */
   function getCanvasCoords(evt) {
     const rect = canvas.getBoundingClientRect();
-    const clientX = evt.clientX || (evt.touches && evt.touches[0].clientX);
-    const clientY = evt.clientY || (evt.touches && evt.touches[0].clientY);
+    const clientX = evt.clientX ?? evt.touches[0].clientX;
+    const clientY = evt.clientY ?? evt.touches[0].clientY;
     return {
       x: (clientX - rect.left) * (canvas.width / rect.width),
       y: (clientY - rect.top) * (canvas.height / rect.height)
@@ -1228,8 +1189,8 @@
         const dist = Math.hypot(cx - sx, cy - sy);
 
         if (dist > 8) {
-          const vx = (cx - sx) * 6.0;
-          const vy = (cy - sy) * 6.0;
+          const vx = (cx - sx) * AIM_SCALE;
+          const vy = (cy - sy) * AIM_SCALE;
           spawnParticle(sx, sy, vx, vy, state.selectedParticleType);
         }
       }
@@ -1274,7 +1235,7 @@
         const { x: cx, y: cy } = state.aimCurrent;
         const dist = Math.hypot(cx - sx, cy - sy);
         if (dist > 8) {
-          spawnParticle(sx, sy, (cx - sx) * 6.0, (cy - sy) * 6.0, state.selectedParticleType);
+          spawnParticle(sx, sy, (cx - sx) * AIM_SCALE, (cy - sy) * AIM_SCALE, state.selectedParticleType);
         }
       }
     });
@@ -1305,7 +1266,7 @@
     if (sB && vB) {
       sB.addEventListener('input', (e) => {
         state.bField = parseFloat(e.target.value);
-        vB.textContent = `${state.bField.toFixed(2)} T`;
+        vB.textContent = `${state.bField.toFixed(2)} u.`;
         updateMagneticIndicator();
       });
     }
@@ -1315,7 +1276,7 @@
     if (sMag && vMag) {
       sMag.addEventListener('input', (e) => {
         state.chargeMagnitude = parseFloat(e.target.value);
-        vMag.textContent = `${state.chargeMagnitude.toFixed(1)} μC`;
+        vMag.textContent = `${state.chargeMagnitude.toFixed(1)} u.`;
       });
     }
 
@@ -1333,7 +1294,7 @@
     if (sSpeed && vSpeed) {
       sSpeed.addEventListener('input', (e) => {
         state.particleSpeed = parseInt(e.target.value, 10);
-        vSpeed.textContent = `${state.particleSpeed} km/s`;
+        vSpeed.textContent = `${(state.particleSpeed * 0.05).toFixed(1)} px/s`;
       });
     }
 
@@ -1459,7 +1420,7 @@
       } else if (e.key === 'g' || e.key === 'G') {
         btnGrid?.click();
       } else if (e.key === '1') loadPreset('dipole');
-      else if (e.key === '2') loadPreset('faraday-cage');
+      else if (e.key === '2') loadPreset('charge-ring');
       else if (e.key === '3') loadPreset('cyclotron');
       else if (e.key === '4') loadPreset('mass-spectrometer');
       else if (e.key === '5') loadPreset('exb-drift');
@@ -1497,18 +1458,22 @@
     const w = container.clientWidth;
     const h = container.clientHeight;
 
-    canvas.width = w;
-    canvas.height = h;
-
-    // Se as cargas estiverem muito fora após redimensionamento grande, re-centraliza
-    if (state.charges.length === 2 && state.activePreset === 'dipole') {
-      const cx = w / 2;
-      const cy = h / 2;
-      state.charges[0].x = cx - 140;
-      state.charges[0].y = cy;
-      state.charges[1].x = cx + 140;
-      state.charges[1].y = cy;
+    if (!w || !h) return;
+    const scale = Math.max(1, 620 / w, 570 / h);
+    const dx = (w * scale - canvas.width) / 2;
+    const dy = (h * scale - canvas.height) / 2;
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    for (const charge of state.charges) { charge.x += dx; charge.y += dy; }
+    for (const particle of state.particles) {
+      particle.x += dx;
+      particle.y += dy;
+      for (const point of particle.trail) { point.x += dx; point.y += dy; }
     }
+    state.cyclotron.gapX += dx;
+    state.spectrometer.splitX += dx;
+    for (const hit of state.spectrometer.detectorHits) { hit.x += dx; hit.y += dy; }
+
   }
 
   /* ==========================================================================
@@ -1524,10 +1489,11 @@
     lastTime = now;
 
     if (state.isRunning) {
-      state.time += DT;
       const subDt = DT / SUB_STEPS;
       for (let s = 0; s < SUB_STEPS; s++) {
+        state.time += subDt * 0.5;
         stepParticles(subDt);
+        state.time += subDt * 0.5;
       }
 
       // Emissão contínua automática se ativo

@@ -12,6 +12,7 @@
   /* ==========================================================================
      Constantes Físicas & Parâmetros Numéricos
      ========================================================================== */
+  const METERS_PER_LENGTH_UNIT = 0.01;
   const SUB_STEPS = 8;        // Subpassos temporais por quadro para alta conservação hamiltoniana
   const BASE_DT = 0.02;       // dt por quadro (subpasso dt = BASE_DT / SUB_STEPS = 0.0025s)
 
@@ -45,6 +46,7 @@
     phaseSpaceHistory: [],    // Histórico de (theta1, omega1) para o atrator
 
     // Interação de arrasto manual das massas
+    drawScale: 1,
     draggedBob: null,         // 1 = m1, 2 = m2
     isDragging: false,
     pivot: { x: 0, y: 0 },
@@ -217,7 +219,7 @@
   function recalculateInitialEnergy() {
     if (state.pendulums.length > 0) {
       state.initialEnergy = state.pendulums[0].getEnergy(
-        state.m1, state.m2, state.l1, state.l2, state.g
+        state.m1, state.m2, state.l1 * METERS_PER_LENGTH_UNIT, state.l2 * METERS_PER_LENGTH_UNIT, state.g
       );
       state.currentEnergy = state.initialEnergy;
     }
@@ -225,6 +227,10 @@
 
   function resetTelemetry() {
     state.lyapunovHistory = [];
+    state.time = 0;
+    for (const id of ['stat-lyapunov', 'metric-lambda', 'metric-divergence']) {
+      document.getElementById(id).textContent = '—';
+    }
     state.phaseSpaceHistory = [];
   }
 
@@ -248,7 +254,7 @@
         state.damping = 0.000;
         createSinglePendulum(15 * DEG, 15 * DEG);
         if (pTitle) pTitle.textContent = 'Pequenas Oscilações (Regime Linear)';
-        if (pDesc) pDesc.textContent = 'Em ângulos pequenos (< 20°), as equações não lineares se aproximam de modos normais acoplados harmônicos. O movimento é quase-periódico e previsível a longo prazo (λ ≈ 0).';
+        if (pDesc) pDesc.textContent = 'As duas hastes partem a 15° da vertical. Nesse regime, o movimento se aproxima de uma combinação de modos normais.';
         break;
 
       case 'moderate':
@@ -260,7 +266,7 @@
         state.damping = 0.000;
         createSinglePendulum(90 * DEG, 90 * DEG);
         if (pTitle) pTitle.textContent = 'Caos Moderado (Lançamento a 90°)';
-        if (pDesc) pDesc.textContent = 'Lançamento com as duas hastes horizontais. O sistema possui energia suficiente para alternar inversões angulares caóticas e batimentos complexos, exibindo sensibilidade às condições iniciais.';
+        if (pDesc) pDesc.textContent = 'As duas hastes partem da horizontal, em repouso. Ative a trajetória gêmea para comparar duas solturas que diferem em 10⁻⁶ rad.';
         break;
 
       case 'extreme':
@@ -272,7 +278,7 @@
         state.damping = 0.000;
         createSinglePendulum(175 * DEG, 175 * DEG);
         if (pTitle) pTitle.textContent = 'Caos Extremo (Loops Completos de 360°)';
-        if (pDesc) pDesc.textContent = 'Com energia potencial próxima ao topo vertical instável, o pêndulo secundário executa piruetas e giros completos de 360° em direções imprevisíveis com divergência violenta de trajetórias.';
+        if (pDesc) pDesc.textContent = 'As hastes partem a 175° da vertical inferior, perto do equilíbrio instável. Observe as voltas completas da segunda haste.';
         break;
 
       case 'swarm':
@@ -284,7 +290,7 @@
         state.damping = 0.000;
         createSwarm(90 * DEG, 90 * DEG, 100);
         if (pTitle) pTitle.textContent = 'Enxame Efeito Borboleta (100 Pêndulos)';
-        if (pDesc) pDesc.textContent = 'Cem pêndulos liberados simultaneamente com diferença microscópica de 10⁻⁶ rad. Nos primeiros segundos movem-se colapsados em perfeita sincronia; ao cruzar o ponto crítico caótico, abrem-se em um leque cromático espetacular!';
+        if (pDesc) pDesc.textContent = 'Cem pêndulos partem do repouso. A cada pêndulo, o ângulo da primeira haste aumenta 10⁻⁶ rad. Observe quando os rastros passam a se separar.';
         break;
 
       case 'resonance':
@@ -295,22 +301,23 @@
         state.m2 = 1.0;
         state.damping = 0.000;
         createSinglePendulum(45 * DEG, 0 * DEG);
-        if (pTitle) pTitle.textContent = 'Ressonância Não Linear (1:2)';
-        if (pDesc) pDesc.textContent = 'Proporção geométrica assimétrica gerando troca periódica e alternada de momento angular e energia mecânica entre o elo superior e o elo inferior.';
+        if (pTitle) pTitle.textContent = 'Hastes de comprimentos diferentes';
+        if (pDesc) pDesc.textContent = 'A haste de cima mede 1,40 m e a de baixo, 0,70 m. Compare a trajetória com a montagem de hastes iguais.';
         break;
     }
 
     syncControlsToState();
+    handleResize();
   }
 
   function syncControlsToState() {
     const sL1 = document.getElementById('slider-l1');
     const vL1 = document.getElementById('val-l1');
-    if (sL1 && vL1) { sL1.value = state.l1; vL1.textContent = `${state.l1} px`; }
+    if (sL1 && vL1) { sL1.value = state.l1; vL1.textContent = `${(state.l1 * METERS_PER_LENGTH_UNIT).toFixed(2)} m`; }
 
     const sL2 = document.getElementById('slider-l2');
     const vL2 = document.getElementById('val-l2');
-    if (sL2 && vL2) { sL2.value = state.l2; vL2.textContent = `${state.l2} px`; }
+    if (sL2 && vL2) { sL2.value = state.l2; vL2.textContent = `${(state.l2 * METERS_PER_LENGTH_UNIT).toFixed(2)} m`; }
 
     const sM1 = document.getElementById('slider-m1');
     const vM1 = document.getElementById('val-m1');
@@ -340,14 +347,14 @@
 
     for (let s = 0; s < SUB_STEPS; s++) {
       for (let p of state.pendulums) {
-        p.stepRK4(subDt, state.m1, state.m2, state.l1, state.l2, state.g, state.damping);
+        p.stepRK4(subDt, state.m1, state.m2, state.l1 * METERS_PER_LENGTH_UNIT, state.l2 * METERS_PER_LENGTH_UNIT, state.g, state.damping);
       }
       state.time += subDt;
     }
 
     // Registra rastro para a ponta do bob 2 de cada pêndulo
     for (let p of state.pendulums) {
-      const pos = p.getPositions(state.pivot.x, state.pivot.y, state.l1, state.l2);
+      const pos = p.getPositions(state.pivot.x, state.pivot.y, state.l1 * state.drawScale, state.l2 * state.drawScale);
       p.trail.unshift({ x: pos.x2, y: pos.y2 });
       if (p.trail.length > state.trailLength) {
         p.trail.pop();
@@ -357,7 +364,7 @@
     // Telemetria do Pêndulo de Referência (p0)
     const p0 = state.pendulums[0];
     if (p0) {
-      state.currentEnergy = p0.getEnergy(state.m1, state.m2, state.l1, state.l2, state.g);
+      state.currentEnergy = p0.getEnergy(state.m1, state.m2, state.l1 * METERS_PER_LENGTH_UNIT, state.l2 * METERS_PER_LENGTH_UNIT, state.g);
 
       // Registra ponto no espaço de fase (theta1 normalizado vs omega1)
       const normTheta1 = Math.atan2(Math.sin(p0.theta1), Math.cos(p0.theta1));
@@ -370,12 +377,14 @@
     // Medição da divergência no espaço de fase entre p0 e p1 (ou p0 e gêmeo)
     if (state.pendulums.length > 1) {
       const p1 = state.pendulums[1];
-      const dTheta1 = p1.theta1 - p0.theta1;
+      const diff1 = p1.theta1 - p0.theta1;
+      const dTheta1 = Math.atan2(Math.sin(diff1), Math.cos(diff1));
       const dOmega1 = p1.omega1 - p0.omega1;
-      const dTheta2 = p1.theta2 - p0.theta2;
+      const diff2 = p1.theta2 - p0.theta2;
+      const dTheta2 = Math.atan2(Math.sin(diff2), Math.cos(diff2));
       const dOmega2 = p1.omega2 - p0.omega2;
 
-      // Distância Euclidiana 4D no espaço de fase
+      // Distância adimensional. As velocidades angulares são multiplicadas por 1 s.
       const dPhase = Math.sqrt(
         dTheta1 * dTheta1 + dOmega1 * dOmega1 +
         dTheta2 * dTheta2 + dOmega2 * dOmega2
@@ -412,7 +421,7 @@
       ctx.save();
       ctx.lineWidth = 1.0;
       for (let p of state.pendulums) {
-        const pos = p.getPositions(px, py, state.l1, state.l2);
+        const pos = p.getPositions(px, py, state.l1 * state.drawScale, state.l2 * state.drawScale);
         ctx.strokeStyle = p.color;
         ctx.beginPath();
         ctx.moveTo(px, py);
@@ -431,7 +440,7 @@
       // Modo Pêndulo Individual: Renderização de alta fidelidade industrial
       const p = state.pendulums[0];
       if (p) {
-        const pos = p.getPositions(px, py, state.l1, state.l2);
+        const pos = p.getPositions(px, py, state.l1 * state.drawScale, state.l2 * state.drawScale);
 
         ctx.save();
         // Haste 1
@@ -491,9 +500,9 @@
     ctx.lineWidth = 1;
 
     // Círculos de alcance máximo
-    const rMax = state.l1 + state.l2;
+    const rMax = (state.l1 + state.l2) * state.drawScale;
     ctx.beginPath();
-    ctx.arc(px, py, state.l1, 0, Math.PI * 2);
+    ctx.arc(px, py, state.l1 * state.drawScale, 0, Math.PI * 2);
     ctx.arc(px, py, rMax, 0, Math.PI * 2);
     ctx.stroke();
 
@@ -642,10 +651,9 @@
     if (hist.length < 2) return;
 
     // Encontra max ln
-    let maxVal = 10;
-    for (let pt of hist) {
-      if (pt.val > maxVal) maxVal = pt.val;
-    }
+    const values = hist.map(point => point.val);
+    const minVal = Math.min(-1, ...values);
+    const maxVal = Math.max(1, ...values);
 
     // Traça curva de ln(d/d0)
     lyapCtx.save();
@@ -655,7 +663,7 @@
 
     for (let i = 0; i < hist.length; i++) {
       const x = (i / (hist.length - 1)) * w;
-      const y = h - (hist[i].val / maxVal) * (h - 16) - 8;
+      const y = h - ((hist[i].val - minVal) / (maxVal - minVal)) * (h - 16) - 8;
       if (i === 0) lyapCtx.moveTo(x, y);
       else lyapCtx.lineTo(x, y);
     }
@@ -667,12 +675,11 @@
       const pFirst = hist[0];
       const pLast = hist[hist.length - 1];
       const dtElapsed = pLast.t - pFirst.t;
-      let lambdaEst = dtElapsed > 0.1 ? (pLast.val - pFirst.val) / dtElapsed : 0;
-      if (lambdaEst < 0) lambdaEst = 0;
-
+      const rate = (pLast.val - pFirst.val) / dtElapsed;
       const elLyap = document.getElementById('stat-lyapunov');
       const elLyapMet = document.getElementById('metric-lambda');
-      const formatted = `+${lambdaEst.toFixed(2)} bit/s`;
+      const formatted = pLast.dist < 0.1 && pFirst.dist < 0.1
+        ? `${rate.toFixed(2)} s⁻¹` : '—';
 
       if (elLyap) elLyap.textContent = formatted;
       if (elLyapMet) elLyapMet.textContent = formatted;
@@ -692,11 +699,11 @@
 
     if (elTotE) elTotE.textContent = `${state.currentEnergy.toFixed(2)} J`;
 
-    const eRef = Math.max(1.0, Math.abs(state.initialEnergy));
-    const drift = Math.abs((state.currentEnergy - state.initialEnergy) / eRef) * 100;
-    const driftStr = `${drift.toFixed(4)}%`;
-    if (elDrift) elDrift.textContent = driftStr;
-    if (elHeaderDrift) elHeaderDrift.textContent = drift < 0.001 ? '< 0.001%' : driftStr;
+    const drift = state.initialEnergy > 1e-12
+      ? (state.currentEnergy - state.initialEnergy) / state.initialEnergy * 100 : null;
+    const driftText = drift === null ? '—' : `${drift.toFixed(4)}%`;
+    if (elDrift) elDrift.textContent = driftText;
+    if (elHeaderDrift) elHeaderDrift.textContent = driftText;
 
     const statPendulums = document.getElementById('stat-pendulums');
     if (statPendulums) statPendulums.textContent = state.pendulums.length;
@@ -720,7 +727,7 @@
     const p = state.pendulums[0];
     if (!p) return;
 
-    const pos = p.getPositions(state.pivot.x, state.pivot.y, state.l1, state.l2);
+    const pos = p.getPositions(state.pivot.x, state.pivot.y, state.l1 * state.drawScale, state.l2 * state.drawScale);
 
     // Verifica se clicou perto de m2 (extremidade)
     if (Math.hypot(coords.x - pos.x2, coords.y - pos.y2) < 28) {
@@ -753,8 +760,8 @@
       p.omega2 = 0;
     } else if (state.draggedBob === 2) {
       // Calcula posição atual de m1
-      const x1 = px + state.l1 * Math.sin(p.theta1);
-      const y1 = py + state.l1 * Math.cos(p.theta1);
+      const x1 = px + state.l1 * state.drawScale * Math.sin(p.theta1);
+      const y1 = py + state.l1 * state.drawScale * Math.cos(p.theta1);
 
       // Ajusta theta2 a partir de m1
       p.theta2 = Math.atan2(coords.x - x1, coords.y - y1);
@@ -775,9 +782,11 @@
   }
 
   function handlePointerUp() {
+    if (!state.isDragging) return;
     state.isDragging = false;
     state.draggedBob = null;
     recalculateInitialEnergy();
+    resetTelemetry();
   }
 
   function setupInteractions() {
@@ -812,7 +821,8 @@
     const vL1 = document.getElementById('val-l1');
     sL1?.addEventListener('input', (e) => {
       state.l1 = parseInt(e.target.value, 10);
-      if (vL1) vL1.textContent = `${state.l1} px`;
+      handleResize();
+      if (vL1) vL1.textContent = `${(state.l1 * METERS_PER_LENGTH_UNIT).toFixed(2)} m`;
       recalculateInitialEnergy();
     });
 
@@ -820,7 +830,8 @@
     const vL2 = document.getElementById('val-l2');
     sL2?.addEventListener('input', (e) => {
       state.l2 = parseInt(e.target.value, 10);
-      if (vL2) vL2.textContent = `${state.l2} px`;
+      handleResize();
+      if (vL2) vL2.textContent = `${(state.l2 * METERS_PER_LENGTH_UNIT).toFixed(2)} m`;
       recalculateInitialEnergy();
     });
 
@@ -950,7 +961,9 @@
     canvas.height = container.clientHeight;
 
     state.pivot.x = canvas.width / 2;
-    state.pivot.y = canvas.height * 0.38;
+    state.pivot.y = canvas.height / 2;
+    state.drawScale = Math.max(0, Math.min(1, (Math.min(canvas.width, canvas.height) / 2 - 18) / (state.l1 + state.l2)));
+    for (const pendulum of state.pendulums) pendulum.trail.length = 0;
   }
 
   /* ==========================================================================

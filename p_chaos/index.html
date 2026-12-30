@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ChaosPendulum | Pêndulo Duplo, Teoria do Caos &amp; Enxame de Lyapunov</title>
-  <meta name="description" content="Simulador analítico do pêndulo duplo resolvendo as equações de Euler-Lagrange via Runge-Kutta 4 (RK4). Retrato no espaço de fase, estimativa do Expoente de Lyapunov e enxame de 100 pêndulos demonstrando o Efeito Borboleta.">
+  <title>ChaosPendulum | Pêndulo duplo</title>
+  <meta name="description" content="Solte dois pêndulos duplos quase idênticos e compare suas trajetórias, energia e retrato de fase.">
 
   <!-- Fontes Tipográficas: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,7 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="chaos-body">
   <!-- Header de Instrumentação e Controles Centrais -->
@@ -30,7 +31,7 @@
         </div>
         <div class="brand-text">
           <h1>ChaosPendulum <span class="tag-version">LAGRANGE RK4</span></h1>
-          <p class="brand-subtitle">Pêndulo Duplo, Atrator Caótico &amp; Efeito Borboleta</p>
+          <p class="brand-subtitle">Pêndulo duplo e sensibilidade às condições iniciais</p>
         </div>
       </div>
     </div>
@@ -42,14 +43,14 @@
         <span>Pêndulos: <strong id="stat-pendulums" class="stat-num">1</strong></span>
       </div>
       <span class="telemetry-divider">•</span>
-      <div class="telemetry-pill" title="Conservação da energia mecânica total (dE/E0)">
+      <div class="telemetry-pill" title="Variação relativa da energia mecânica (ΔE/E₀)">
         <i class="fas fa-shield-alt text-emerald"></i>
         <span>ΔE/E₀: <strong id="stat-energy-drift" class="stat-num">&lt; 0.001%</strong></span>
       </div>
       <span class="telemetry-divider">•</span>
-      <div class="telemetry-pill" title="Maior Expoente de Lyapunov estimado">
+      <div class="telemetry-pill" title="Taxa de separação em uma janela de tempo">
         <i class="fas fa-chart-line text-amber"></i>
-        <span>λ: <strong id="stat-lyapunov" class="stat-num">+1.42 bit/s</strong></span>
+        <span>λ: <strong id="stat-lyapunov" class="stat-num">—</strong></span>
       </div>
       <span class="telemetry-divider">•</span>
       <div class="telemetry-status-badge live" id="sim-status-badge">
@@ -100,14 +101,14 @@
             <i class="fas fa-spray-can text-cyan"></i>
             <div class="item-info">
               <strong>Enxame Efeito Borboleta (100 Pêndulos)</strong>
-              <small>Δθ = 10⁻⁶ rad • Divergência exponencial cromática</small>
+              <small>Ângulos iniciais separados por 10⁻⁶ rad</small>
             </div>
           </button>
           <button type="button" class="dropdown-item" data-preset="resonance">
             <i class="fas fa-exchange-alt text-violet"></i>
             <div class="item-info">
-              <strong>Ressonância Não Linear (1:2)</strong>
-              <small>Transferência contínua de energia entre os dois elos</small>
+              <strong>Hastes de comprimentos diferentes</strong>
+              <small>Hastes de 1,40 m e 0,70 m</small>
             </div>
           </button>
         </div>
@@ -147,11 +148,11 @@
       <div class="toolbar-section">
         <span class="section-label">Comprimento das Hastes</span>
         <div class="control-row">
-          <label for="slider-l1">Haste 1 (L₁): <span id="val-l1" class="font-mono">130 px</span></label>
+          <label for="slider-l1">Haste 1 (L₁): <span id="val-l1" class="font-mono">1,30 m</span></label>
           <input type="range" id="slider-l1" min="60" max="220" value="130" step="5">
         </div>
         <div class="control-row">
-          <label for="slider-l2">Haste 2 (L₂): <span id="val-l2" class="font-mono">130 px</span></label>
+          <label for="slider-l2">Haste 2 (L₂): <span id="val-l2" class="font-mono">1,30 m</span></label>
           <input type="range" id="slider-l2" min="60" max="220" value="130" step="5">
         </div>
       </div>
@@ -174,7 +175,7 @@
         <span class="section-label">Campo &amp; Dissipação</span>
         <div class="control-row">
           <label for="slider-g">Gravidade (g): <span id="val-g" class="font-mono">9.81 m/s²</span></label>
-          <input type="range" id="slider-g" min="0.0" max="25.0" value="9.81" step="0.5">
+          <input type="range" id="slider-g" min="0.0" max="25.0" value="9.81" step="0.01">
         </div>
         <div class="control-row">
           <label for="slider-damping">Amortecimento (γ): <span id="val-damping" class="font-mono">0.000 (Conservativo)</span></label>
@@ -237,7 +238,7 @@
           <span class="graph-legend"><span class="legend-dot-violet"></span> Atrator</span>
         </div>
         <div class="graph-canvas-wrap">
-          <canvas id="phasespace-canvas" width="240" height="150"></canvas>
+          <canvas id="phasespace-canvas" width="240" height="150" role="img" aria-label="Velocidade angular da primeira haste em função do ângulo"></canvas>
         </div>
       </div>
 
@@ -245,10 +246,10 @@
       <div class="sensor-graph-container">
         <div class="graph-header-meta">
           <span>Divergência de Trajetórias ln(d/d₀)</span>
-          <span class="graph-legend"><span class="legend-dot-amber"></span> Inclinação λ</span>
+          <span class="graph-legend"><span class="legend-dot-amber"></span> Taxa local</span>
         </div>
         <div class="graph-canvas-wrap">
-          <canvas id="lyapunov-canvas" width="240" height="110"></canvas>
+          <canvas id="lyapunov-canvas" width="240" height="110" role="img" aria-label="Logaritmo da separação relativa entre duas trajetórias"></canvas>
         </div>
       </div>
 
@@ -256,15 +257,15 @@
       <div class="sensor-metrics">
         <div class="metric-card">
           <span class="metric-label">Energia Total (E = T + V)</span>
-          <span class="metric-val text-violet" id="metric-total-energy">54.21 J</span>
+          <span class="metric-val text-violet" id="metric-total-energy">—</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Erro Conservação (ΔE/E₀)</span>
+          <span class="metric-label">Variação de energia (ΔE/E₀)</span>
           <span class="metric-val text-emerald" id="metric-drift">0.0001%</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Expoente Lyapunov (λ)</span>
-          <span class="metric-val text-amber" id="metric-lambda">+1.42 bit/s</span>
+          <span class="metric-label">Taxa local de separação</span>
+          <span class="metric-val text-amber" id="metric-lambda">—</span>
         </div>
         <div class="metric-card">
           <span class="metric-label">Distância de Fase d(t)</span>
@@ -287,9 +288,14 @@
       <div class="preset-info-card" id="preset-info-card">
         <div class="preset-info-title" id="preset-info-title">Regime de Caos Determinístico</div>
         <p class="preset-info-desc" id="preset-info-desc">
-          Embora as leis da mecânica newtoniana e analítica sejam 100% determinísticas, a não-linearidade geométrica produz divergência exponencial de trajetórias inicialmente vizinhas (Efeito Borboleta).
+          Ative a trajetória gêmea para comparar duas solturas separadas por 10⁻⁶ rad.
         </p>
       </div>
+
+      <details class="model-note">
+        <summary>Como ler os gráficos</summary>
+        <p>O retrato mostra θ₁ e ω₁. A taxa local é a inclinação de ln(d/d₀) nos últimos segundos enquanto as trajetórias estão próximas. Com amortecimento, ΔE/E₀ inclui a energia dissipada.</p>
+      </details>
     </aside>
   </main>
 
@@ -298,18 +304,18 @@
     <div class="footer-left">
       <span class="footer-status-pill online"><span class="dot-online"></span> RK4 Hamiltoniano Estável</span>
       <span class="footer-item">Subpassos: <strong>8 / frame</strong></span>
-      <span class="footer-item">Passo: <strong>Δt = 0.002s</strong></span>
+      <span class="footer-item">Passo: <strong>Δt = 0,0025 s</strong></span>
     </div>
     <div class="footer-right">
       <span class="footer-item"><kbd>Espaço</kbd> Pause</span>
       <span class="footer-item"><kbd>T</kbd> Rastro</span>
       <span class="footer-item"><kbd>C</kbd> Limpar</span>
       <span class="footer-item"><kbd>1-5</kbd> Presets</span>
-      <span class="footer-item">Sandro • Física Computacional UFES</span>
+      <span class="footer-item">Sandro</span>
     </div>
   </footer>
 
   <!-- Script Principal -->
-  <script src="script.js"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

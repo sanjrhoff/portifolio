@@ -16,6 +16,7 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="field-body">
   <!-- Header de Instrumentação e Controles Centrais -->
@@ -30,7 +31,7 @@
         </div>
         <div class="brand-text">
           <h1>FieldLorentz <span class="tag-version">BORIS RK4</span></h1>
-          <p class="brand-subtitle">Eletromagnetismo, Linhas de Campo &amp; Força de Lorentz</p>
+          <p class="brand-subtitle">Campos elétricos e movimento de cargas</p>
         </div>
       </div>
     </div>
@@ -49,7 +50,7 @@
       <span class="telemetry-divider">•</span>
       <div class="telemetry-pill" title="Campo magnético transversal perpendicular">
         <i class="fas fa-magnet text-violet"></i>
-        <span>B_z: <strong id="stat-bz" class="stat-num">0.00 T</strong></span>
+        <span>B_z: <strong id="stat-bz" class="stat-num">0.00 u.</strong></span>
       </div>
       <span class="telemetry-divider">•</span>
       <div class="telemetry-pill" title="Partículas em trânsito sob força de Lorentz">
@@ -81,11 +82,11 @@
               <small>Linhas de força de Faraday e isolinhas de potencial ortogonais</small>
             </div>
           </button>
-          <button type="button" class="dropdown-item" data-preset="faraday-cage">
+          <button type="button" class="dropdown-item" data-preset="charge-ring">
             <i class="fas fa-shield-alt text-cyan"></i>
             <div class="item-info">
-              <strong>Gaiola de Faraday (Blindagem)</strong>
-              <small>Anel de 8 cargas positivas com campo nulo E ≈ 0 no interior</small>
+              <strong>Anel de cargas fixas</strong>
+              <small>Dez cargas idênticas se cancelam no centro por simetria</small>
             </div>
           </button>
           <button type="button" class="dropdown-item" data-preset="cyclotron">
@@ -99,7 +100,7 @@
             <i class="fas fa-filter text-emerald"></i>
             <div class="item-info">
               <strong>Espectrômetro de Bainbridge</strong>
-              <small>Seletor E×B seguido de separação isotópica por raio de Larmor</small>
+              <small>Campos cruzados selecionam a velocidade. O campo magnético curva o feixe.</small>
             </div>
           </button>
           <button type="button" class="dropdown-item" data-preset="exb-drift">
@@ -165,7 +166,7 @@
         </button>
 
         <div class="control-row">
-          <label for="slider-charge-mag">Módulo da Carga |q|: <span id="val-charge-mag" class="font-mono">5.0 μC</span></label>
+          <label for="slider-charge-mag">Módulo da Carga |q|: <span id="val-charge-mag" class="font-mono">5.0 u.</span></label>
           <input type="range" id="slider-charge-mag" min="1.0" max="15.0" value="5.0" step="0.5">
         </div>
 
@@ -179,7 +180,7 @@
       <div class="toolbar-section">
         <span class="section-label">Campo Magnético Transversal (B)</span>
         <div class="control-row">
-          <label for="slider-b-field">Indução B_z: <span id="val-b-field" class="font-mono">0.00 T</span></label>
+          <label for="slider-b-field">Indução B_z: <span id="val-b-field" class="font-mono">0.00 u.</span></label>
           <input type="range" id="slider-b-field" min="-3.0" max="3.0" value="0.0" step="0.1">
         </div>
 
@@ -189,9 +190,9 @@
         </div>
 
         <div class="b-quick-buttons">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-b-neg" title="Campo B entrando no plano">⊗ -1.5 T</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-b-neg" title="Campo B entrando no plano">⊗ -1.5 u.</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-b-zero" title="Zerar campo magnético">B = 0</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-b-pos" title="Campo B saindo do plano">⊙ +1.5 T</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-b-pos" title="Campo B saindo do plano">⊙ +1.5 u.</button>
         </div>
       </div>
 
@@ -211,7 +212,7 @@
         </div>
 
         <div class="control-row">
-          <label for="slider-particle-speed">Velocidade Disparo v₀: <span id="val-particle-speed" class="font-mono">1200 km/s</span></label>
+          <label for="slider-particle-speed">Velocidade Disparo v₀: <span id="val-particle-speed" class="font-mono">60 px/s</span></label>
           <input type="range" id="slider-particle-speed" min="200" max="3000" value="1200" step="100">
         </div>
 
@@ -269,21 +270,21 @@
             <div class="step-badge">2</div>
             <div class="guide-card-content">
               <strong>Força de Lorentz</strong>
-              <p>O <em>Feixe Contínuo</em> já está ativo! Veja os <strong>elétrons (ciano)</strong> serem atraídos pelo polo (+) e os <strong>prótons (amarelo)</strong> pelo (-).</p>
+              <p>As cargas de prova negativas aparecem em ciano. As positivas aparecem em amarelo.</p>
             </div>
           </div>
           <div class="guide-card">
             <div class="step-badge">3</div>
             <div class="guide-card-content">
               <strong>Campo Magnético (B_z)</strong>
-              <p>Na barra lateral, clique em <code>⊗ -1.5 T</code> ou no slider B. A força F = q(v×B) curva as partículas em círculos (raio de Larmor)!</p>
+              <p>Em campo magnético uniforme, a força q(v × B) curva a trajetória e preserva a velocidade escalar.</p>
             </div>
           </div>
           <div class="guide-card">
             <div class="step-badge">4</div>
             <div class="guide-card-content">
               <strong>Presets Científicos</strong>
-              <p>Teste a <strong>Gaiola de Faraday</strong> (blindagem E ≈ 0, feixe reto por inércia) e o <strong>Espectrômetro</strong> (semicírculos colidindo no detector fotográfico por massa)!</p>
+              <p>No anel, compare o centro com a região perto das cargas. No espectrômetro, compare os dois pontos de impacto no detector.</p>
             </div>
           </div>
         </div>
@@ -294,15 +295,15 @@
 
         <!-- HUD Flutuante de Mira Vetorial -->
         <div class="aim-hud-info" id="aim-hud-info" style="display: none;">
-          <div>Velocidade: <strong id="hud-aim-v">0 km/s</strong></div>
+          <div>Velocidade: <strong id="hud-aim-v">0 px/s</strong></div>
           <div>Ângulo: <strong id="hud-aim-theta">0.0°</strong></div>
-          <div>Força Lorentz Prevista: <strong id="hud-aim-f">0.00 pN</strong></div>
+          <div>Força de Lorentz inicial: <strong id="hud-aim-f">0.00 u.</strong></div>
         </div>
 
         <!-- Indicador de escala e campo B de fundo -->
         <div class="b-field-hud-indicator" id="b-field-hud-indicator">
           <span id="b-hud-symbol">⊙</span>
-          <span id="b-hud-text">B_z = 0.00 T</span>
+          <span id="b-hud-text">B_z = 0.00 u.</span>
         </div>
       </div>
     </section>
@@ -325,15 +326,15 @@
         </div>
         <div class="metric-card">
           <span class="metric-label">Frequência Ciclotron (f_c)</span>
-          <span class="metric-val text-violet" id="metric-fcyclotron">14.2 MHz</span>
+          <span class="metric-val text-violet" id="metric-fcyclotron">—</span>
         </div>
         <div class="metric-card">
           <span class="metric-label">Energia Cinética Feixe (E_c)</span>
-          <span class="metric-val text-amber" id="metric-kinetic">8.42 keV</span>
+          <span class="metric-val text-amber" id="metric-kinetic">—</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Conservação da Carga</span>
-          <span class="metric-val text-emerald" id="metric-charge-balance">0.00 μC</span>
+          <span class="metric-label">Soma das cargas fixas</span>
+          <span class="metric-val text-emerald" id="metric-charge-balance">0.00 u.</span>
         </div>
       </div>
 
@@ -363,9 +364,14 @@
       <div class="preset-info-card" id="preset-info-card">
         <div class="preset-info-title" id="preset-info-title">Dipolo Eletrostático</div>
         <p class="preset-info-desc" id="preset-info-desc">
-          O arranjo clássico de Faraday com duas cargas pontuais de sinais opostos. As linhas de campo elétrico emanam do polo positivo e convergem no polo negativo, cortando ortogonalmente as superfícies equipotenciais.
+          As linhas saem da carga positiva e chegam à negativa. Elas cruzam as equipotenciais em ângulo reto.
         </p>
       </div>
+
+      <details class="model-note">
+        <summary>Unidades e massas</summary>
+        <p>As cargas de prova usam massas e cargas do modelo. No espectrômetro, use B = +1,25 e observe dois impactos a 144 e 252 unidades da fenda. Alterar B com o mesmo campo elétrico tira o feixe da condição E = vB.</p>
+      </details>
     </aside>
   </main>
 
@@ -373,7 +379,7 @@
   <footer class="app-footer">
     <div class="footer-left">
       <span class="footer-status-pill online"><span class="dot-online"></span> Integrador de Boris (Conservação E_c)</span>
-      <span class="footer-item">Constante Coulomb: <strong>k_e = 8.99e9 N·m²/C²</strong></span>
+      <span class="footer-item">Constante Coulomb: <strong>k_e = 4000 (unidades do modelo)</strong></span>
       <span class="footer-item">Subpassos: <strong>8 / frame</strong></span>
     </div>
     <div class="footer-right">
@@ -381,11 +387,11 @@
       <span class="footer-item"><kbd>L</kbd> Linhas</span>
       <span class="footer-item"><kbd>V</kbd> Isolinhas</span>
       <span class="footer-item"><kbd>1-5</kbd> Presets</span>
-      <span class="footer-item">Sandro • Física Computacional UFES</span>
+      <span class="footer-item">Sandro</span>
     </div>
   </footer>
 
   <!-- Script Principal -->
-  <script src="script.js?v=8"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

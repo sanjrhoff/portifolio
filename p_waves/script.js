@@ -20,8 +20,8 @@
   // S = c * dt / dx <= 1 / sqrt(2) ≈ 0.7071. Adotamos S = 0.50 => S² = 0.25 (Estabilidade incondicional)
   const S_COURANT = 0.50;
   const S_SQ = S_COURANT * S_COURANT;
-  const C_PHASE = 1.0;
   const DT = 0.05;
+  const WAVE_SPEED = S_COURANT / DT; // células por segundo no limite de ondas longas
   const PML_WIDTH = 18;
   const PML_GAMMA_MAX = 0.16;
 
@@ -196,7 +196,7 @@
      Inicialização do Amortecimento PML (Camada Absorvente Perimetral)
      ========================================================================== */
   function initPML() {
-    const baseDamping = 0.0015; // Amortecimento de fundo para evitar modos espúrios
+    const baseDamping = 0.0015;
     for (let y = 0; y < GRID_H; y++) {
       for (let x = 0; x < GRID_W; x++) {
         const idx = y * GRID_W + x;
@@ -245,14 +245,13 @@
         // Laplaciano bidimensional de 5 pontos (Δ² u)
         const laplacian = uCurr[idx + 1] + uCurr[idx - 1] + uCurr[rowBelow + x] + uCurr[rowAbove + x] - 4.0 * uC;
 
-        const gam = isPML ? damping[idx] : 0.001;
+        const gam = isPML ? damping[idx] : 0;
         const halfGam = gam * 0.5;
 
         // Atualização FDTD
         const nextVal = (2.0 * uC - (1.0 - halfGam) * uP + S_SQ * laplacian) / (1.0 + halfGam);
 
-        // Clamping suave para evitar overflow numérico
-        uNext[idx] = Math.max(-2.5, Math.min(2.5, nextVal));
+        uNext[idx] = nextVal;
       }
     }
 
@@ -270,8 +269,8 @@
     state.time += DT;
     for (let s of state.sources) {
       const idx = Math.round(s.y) * GRID_W + Math.round(s.x);
-      if (idx >= 0 && idx < TOTAL_CELLS && !walls[idx]) {
-        const val = s.amp * Math.sin(s.freq * state.stepCount + s.phase);
+      if (s.x >= 1 && s.x < GRID_W - 1 && s.y >= 1 && s.y < GRID_H - 1 && !walls[idx]) {
+        const val = s.amp * Math.sin(s.freq * (state.stepCount + 1) + s.phase);
         uNext[idx] = val;
       }
     }
@@ -279,21 +278,18 @@
     // 4. Fonte Doppler móvel
     if (state.doppler.active) {
       const dop = state.doppler;
-      // Atualiza posição com velocidade horizontal
-      dop.x += dop.vx * (C_PHASE * 0.7);
-      // Ao atingir a borda direita antes do anteparo, reinicia na esquerda
+      dop.x += dop.vx * WAVE_SPEED * DT;
       if (dop.x >= SENSOR_X - 10) {
+        clearTank();
         dop.x = PML_WIDTH + 8;
       }
 
-      const idxDop = Math.round(dop.y) * GRID_W + Math.round(dop.x);
-      if (idxDop >= 0 && idxDop < TOTAL_CELLS && !walls[idxDop]) {
-        const val = state.amplitude * Math.sin(dop.freq * state.stepCount);
-        uNext[idxDop] = val;
-        // Injeta também nós vizinhos para frente de onda coerente
-        if (idxDop + 1 < TOTAL_CELLS) uNext[idxDop + 1] = val * 0.8;
-        if (idxDop - 1 >= 0) uNext[idxDop - 1] = val * 0.8;
-      }
+      const x = Math.floor(dop.x);
+      const frac = dop.x - x;
+      const idx = Math.round(dop.y) * GRID_W + x;
+      const forcing = 0.32 * state.amplitude * Math.sin(dop.freq * (state.stepCount + 1));
+      if (!walls[idx]) uNext[idx] += forcing * (1 - frac);
+      if (!walls[idx + 1]) uNext[idx + 1] += forcing * frac;
     }
 
     // 5. Permutação circular dos buffers (Zero Garbage Collection)
@@ -305,12 +301,13 @@
     state.stepCount++;
 
     // 6. Amostragem contínua para o sensor de Young no anteparo direito
+    const smoothing = 1 - Math.exp(-state.frequency / (8 * Math.PI));
     for (let y = 0; y < GRID_H; y++) {
       const idx = y * GRID_W + SENSOR_X;
       const amplitude = uCurr[idx];
       const instantEnergy = amplitude * amplitude;
       // Média móvel exponencial (EMA) com decaimento suave
-      sensorIntensity[y] = 0.94 * sensorIntensity[y] + 0.06 * instantEnergy;
+      sensorIntensity[y] += smoothing * (instantEnergy - sensorIntensity[y]);
     }
   }
 
@@ -381,15 +378,13 @@
     }
 
     // 2. Constrói a parede vertical contínua
-    const centerY = Math.floor(GRID_H / 2);
-    const slit1Center = centerY - Math.floor(slitDistance / 2);
-    const slit2Center = centerY + Math.floor(slitDistance / 2);
-    const halfWidth = Math.floor(slitWidth / 2);
+    const firstStart = Math.floor((GRID_H - slitDistance - slitWidth) / 2);
+    const secondStart = firstStart + slitDistance;
 
-    for (let y = 2; y < GRID_H - 2; y++) {
+    for (let y = 1; y < GRID_H - 1; y++) {
       // Verifica se a coordenada y cai dentro da Fenda 1 ou da Fenda 2
-      const inSlit1 = Math.abs(y - slit1Center) <= halfWidth;
-      const inSlit2 = Math.abs(y - slit2Center) <= halfWidth;
+      const inSlit1 = y >= firstStart && y < firstStart + slitWidth;
+      const inSlit2 = y >= secondStart && y < secondStart + slitWidth;
 
       if (!inSlit1 && !inSlit2) {
         for (let t = 0; t < thickness; t++) {
@@ -416,11 +411,10 @@
       }
     }
 
-    const centerY = Math.floor(GRID_H / 2);
-    const halfWidth = Math.floor(slitWidth / 2);
+    const start = Math.floor((GRID_H - slitWidth) / 2);
 
-    for (let y = 2; y < GRID_H - 2; y++) {
-      const inSlit = Math.abs(y - centerY) <= halfWidth;
+    for (let y = 1; y < GRID_H - 1; y++) {
+      const inSlit = y >= start && y < start + slitWidth;
       if (!inSlit) {
         for (let t = 0; t < thickness; t++) {
           const x = xPos + t;
@@ -451,10 +445,9 @@
       walls[y * GRID_W + x2] = 1;
     }
 
-    // Pequena abertura de guia de onda no topo esquerdo para acoplar energia
-    for (let y = y1 + 10; y <= y1 + 22; y++) {
-      walls[y * GRID_W + x1] = 0;
-    }
+    // Frequência discreta do modo (6, 4) para as quatro paredes com u = 0.
+    const mode = Math.hypot(Math.sin(6 * Math.PI / (2 * (x2 - x1))), Math.sin(4 * Math.PI / (2 * (y2 - y1))));
+    return 2 * Math.asin(S_COURANT * mode);
   }
 
   function clearTank() {
@@ -462,6 +455,8 @@
     uCurr.fill(0);
     uNext.fill(0);
     sensorIntensity.fill(0);
+    state.time = 0;
+    state.stepCount = 0;
   }
 
   function clearWalls() {
@@ -550,7 +545,7 @@
       const dop = state.doppler;
       const dx = dop.x * scaleX;
       const dy = dop.y * scaleY;
-      const mach = dop.vx / C_PHASE;
+      const mach = dop.vx;
 
       overlayCtx.save();
 
@@ -621,7 +616,7 @@
     }
 
     // Encontra o pico de intensidade máxima
-    let iMax = 0.0001;
+    let iMax = 0;
     for (let y = 0; y < GRID_H; y++) {
       if (sensorIntensity[y] > iMax) iMax = sensorIntensity[y];
     }
@@ -637,7 +632,7 @@
 
     for (let gy = 0; gy < GRID_H; gy++) {
       const canvasY = (gy / (GRID_H - 1)) * h;
-      const normalizedI = Math.min(1.0, sensorIntensity[gy] / iMax);
+      const normalizedI = Math.min(1.0, sensorIntensity[gy] / (iMax || 1));
       const canvasX = paddingX + normalizedI * graphWidth;
 
       if (gy === 0) sensorCtx.moveTo(canvasX, canvasY);
@@ -663,7 +658,7 @@
 
     for (let gy = 0; gy < GRID_H; gy++) {
       const canvasY = (gy / (GRID_H - 1)) * h;
-      const normalizedI = Math.min(1.0, sensorIntensity[gy] / iMax);
+      const normalizedI = Math.min(1.0, sensorIntensity[gy] / (iMax || 1));
       const canvasX = paddingX + normalizedI * graphWidth;
 
       if (gy === 0) sensorCtx.moveTo(canvasX, canvasY);
@@ -696,17 +691,17 @@
     const elLambda = document.getElementById('metric-lambda');
     const elTheta = document.getElementById('metric-theta');
 
-    if (elImax) elImax.textContent = (iMax * 10).toFixed(3) + ' W/m²';
+    if (elImax) elImax.textContent = iMax.toExponential(2) + ' u.²';
     if (elFringes) elFringes.textContent = peakCount + (peakCount === 1 ? ' pico' : ' picos');
 
-    // Estimativa de comprimento de onda lambda = 2pi * c / omega
-    const lambdaEst = (2.0 * Math.PI * C_PHASE) / (state.frequency * (GRID_W / 140));
-    if (elLambda) elLambda.textContent = `~${lambdaEst.toFixed(1)} px`;
+    // Dispersão FDTD para propagação ao longo do eixo x.
+    const k = 2 * Math.asin(Math.sin(state.frequency / 2) / S_COURANT);
+    const lambda = 2 * Math.PI / k;
+    if (elLambda) elLambda.textContent = state.doppler.active ? '—' : `${lambda.toFixed(1)} células`;
 
-    // Separação angular de franjas delta theta ~ lambda / d
-    const dSlit = state.slit.distance;
-    const deltaTheta = lambdaEst / Math.max(1, dSlit);
-    if (elTheta) elTheta.textContent = `${deltaTheta.toFixed(3)} rad`;
+    const ratio = lambda / state.slit.distance;
+    if (elTheta) elTheta.textContent = state.activePreset === 'young' && ratio <= 1
+      ? `${(Math.asin(ratio) * 180 / Math.PI).toFixed(1)}°` : '—';
   }
 
   /* ==========================================================================
@@ -770,10 +765,9 @@
 
       case 'cavity':
         // Cavidade Ressonante 2D
-        state.frequency = 0.38;
-        state.amplitude = 0.80;
-        buildResonantCavity();
-        state.sources.push({ x: 32, y: 35, freq: state.frequency, amp: state.amplitude, phase: 0 });
+        state.frequency = buildResonantCavity();
+        state.amplitude = 0.4;
+        state.sources.push({ x: 71, y: 42, freq: state.frequency, amp: state.amplitude, phase: 0 });
         break;
     }
 
@@ -782,7 +776,7 @@
   }
 
   function updateMachBadge(vx) {
-    const mach = vx / C_PHASE;
+    const mach = vx;
     const badge = document.getElementById('mach-badge');
     const label = document.getElementById('mach-label');
     const coneInfo = document.getElementById('val-mach-angle');
@@ -791,14 +785,14 @@
 
     badge.classList.remove('subsônico', 'sônico', 'supersônico');
 
-    if (mach < 0.95) {
+    if (mach < 1) {
       badge.classList.add('subsônico');
       label.textContent = `Subsônico (M = ${mach.toFixed(2)})`;
       if (coneInfo) coneInfo.textContent = 'N/A';
-    } else if (mach <= 1.05) {
+    } else if (mach === 1) {
       badge.classList.add('sônico');
       label.textContent = `Sônico (M = ${mach.toFixed(2)})`;
-      if (coneInfo) coneInfo.textContent = '90.0° (Barreira)';
+      if (coneInfo) coneInfo.textContent = '90.0°';
     } else {
       badge.classList.add('supersônico');
       label.textContent = `Supersônico (M = ${mach.toFixed(2)})`;
@@ -813,7 +807,7 @@
     const vFreq = document.getElementById('val-freq');
     if (sFreq && vFreq) {
       sFreq.value = state.frequency;
-      vFreq.textContent = `${Number(state.frequency).toFixed(2)} rad/s`;
+      vFreq.textContent = `${Number(state.frequency).toFixed(3)} rad/passo`;
     }
 
     const sAmp = document.getElementById('slider-amp');
@@ -974,7 +968,7 @@
     if (sFreq && vFreq) {
       sFreq.addEventListener('input', (e) => {
         state.frequency = parseFloat(e.target.value);
-        vFreq.textContent = `${state.frequency.toFixed(2)} rad/s`;
+        vFreq.textContent = `${state.frequency.toFixed(3)} rad/passo`;
         for (let s of state.sources) s.freq = state.frequency;
         state.doppler.freq = state.frequency;
       });
@@ -1032,7 +1026,18 @@
     const btnRebuildSlits = document.getElementById('btn-rebuild-slits');
     if (btnRebuildSlits) {
       btnRebuildSlits.addEventListener('click', () => {
-        buildYoungSlits(state.slit.x, state.slit.width, state.slit.distance);
+        if (state.activePreset !== 'young' && state.activePreset !== 'single-slit') {
+          clearWalls();
+          state.activePreset = 'young';
+          state.doppler.active = false;
+          state.sources = [{ x: 32, y: Math.floor(GRID_H / 2), freq: state.frequency, amp: state.amplitude, phase: 0 }];
+        }
+        clearTank();
+        if (state.activePreset === 'single-slit') {
+          buildSingleSlit(state.slit.x, state.slit.width);
+        } else {
+          buildYoungSlits(state.slit.x, state.slit.width, state.slit.distance);
+        }
       });
     }
 
@@ -1089,7 +1094,7 @@
         btnPml.setAttribute('aria-pressed', state.pmlEnabled);
         btnPml.classList.toggle('active', state.pmlEnabled);
         if (footerPml) {
-          footerPml.textContent = state.pmlEnabled ? 'Ativo (20 células)' : 'Desativado (Reflexivo)';
+          footerPml.textContent = state.pmlEnabled ? 'Ativa (18 células)' : 'Desativada (reflexão)';
         }
       });
     }
@@ -1101,7 +1106,10 @@
 
     const btnClearWalls = document.getElementById('btn-clear-walls');
     if (btnClearWalls) {
-      btnClearWalls.addEventListener('click', clearWalls);
+      btnClearWalls.addEventListener('click', () => {
+        clearWalls();
+        if (!state.doppler.active) state.activePreset = 'custom';
+      });
     }
 
     const btnResetSensor = document.getElementById('btn-reset-sensor');

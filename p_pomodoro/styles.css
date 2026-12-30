@@ -1,142 +1,79 @@
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap');
+:root {
+  color-scheme: light;
+  --page: #edf2fb;
+  --paper: #fff;
+  --ink: #18243b;
+  --muted: #4b5c75;
+  --line: #ccd6e6;
+  --accent: #204ba7;
+  --accent-hover: #17377f;
+}
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
+*, *::before, *::after { box-sizing: border-box; }
 body {
-    font-family: 'Nunito', sans-serif;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
-    transition: background-color 0.5s ease;
-    background-color: #ba4949; /* Foco */
-    color: white;
+  display: grid;
+  min-height: 100vh;
+  margin: 0;
+  padding: 56px 16px 24px;
+  align-content: center;
+  justify-items: center;
+  background: var(--page);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
 }
-
-/* Temas Dinâmicos */
-body.mode-work, html.pip-mode .app-container.mode-work { background-color: #ba4949; }
-body.mode-break, html.pip-mode .app-container.mode-break { background-color: #38858a; }
-body.mode-long-break, html.pip-mode .app-container.mode-long-break { background-color: #397097; }
-
+.mode-break { --page: #e7f3ef; --accent: #1b6551; --accent-hover: #134f3e; }
+.mode-long-break { --page: #ebedf5; --accent: #454e81; --accent-hover: #323960; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.back-link { position: absolute; top: 12px; left: 18px; color: var(--muted); padding: 7px 0; min-height: 44px; }
 .app-container {
-    background-color: rgba(255, 255, 255, 0.1);
-    padding: 40px;
-    border-radius: 15px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-    text-align: center;
-    width: 100%;
-    max-width: 480px;
-    transition: background-color 0.5s ease;
+  width: min(100%, 510px);
+  padding: clamp(16px, 5vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  text-align: center;
 }
-
-.settings {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 30px;
-    background-color: rgba(0, 0, 0, 0.1);
-    padding: 15px;
-    border-radius: 10px;
-}
-
-.setting-group {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-}
-
-.setting-group label {
-    font-size: 12px;
-    margin-bottom: 5px;
-    font-weight: 700;
-    opacity: 0.8;
-}
-
+.app-container h1 { margin: 0 0 20px; font-size: 1.2rem; line-height: 1.2; font-weight: 650; }
+.settings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.setting-group { display: grid; grid-template-rows: auto 44px; gap: 4px; font-size: .81rem; color: var(--muted); }
 .setting-group input {
-    width: 60px;
-    padding: 5px;
-    border: none;
-    border-radius: 5px;
-    text-align: center;
-    font-family: inherit;
-    font-weight: 700;
-    background-color: rgba(255, 255, 255, 0.2);
-    color: white;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
 }
-
-/* Botão PiP */
-.btn-pip {
-    background-color: transparent;
-    border: 2px solid rgba(255,255,255,0.4);
-    border-radius: 5px;
-    color: white;
-    cursor: pointer;
-    padding: 5px 10px;
-    font-size: 14px;
-    transition: all 0.3s;
-}
-.btn-pip:hover { background-color: rgba(255,255,255,0.2); border-color: white; }
-
-.timer-section { margin-bottom: 40px; }
-#mode-label { font-size: 24px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; opacity: 0.9; margin-bottom: 10px; }
-.time-display { font-size: 100px; font-weight: 900; line-height: 1; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); }
-.session-tracker { margin-top: 15px; font-size: 16px; font-weight: 700; opacity: 0.8; }
-.controls { display: flex; justify-content: center; gap: 15px; }
-
+.timer-section { padding-block: 23px 20px; }
+#mode-label { margin: 0 0 3px; color: var(--accent); font-size: 1.04rem; font-weight: 650; }
+.time-display { font-size: clamp(3.45rem, 12vw, 5.5rem); line-height: 1.08; font-weight: 650; letter-spacing: -.065em; font-variant-numeric: tabular-nums; }
+.session-tracker { margin-top: 7px; color: var(--muted); font-size: .9rem; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .btn {
-    padding: 15px 30px;
-    border: none;
-    border-radius: 8px;
-    font-size: 18px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: transform 0.1s, opacity 0.3s;
-    font-family: inherit;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  transition: background-color 150ms ease, border-color 150ms ease;
 }
-
-.btn:active { transform: scale(0.95); }
-.btn.primary { background-color: white; color: #ba4949; }
-.btn.secondary { background-color: white; color: #333; }
-.btn.danger { background-color: transparent; border: 2px solid white; color: white; }
-
+.btn:hover { border-color: var(--accent); }
+.btn.primary, .btn.secondary { border-color: var(--accent); background: var(--accent); color: var(--paper); }
+.btn.primary:hover, .btn.secondary:hover { background: var(--accent-hover); }
 .hidden { display: none !important; }
 
+html.pip-mode body { min-height: 100vh; padding: 0; background: var(--paper); }
+html.pip-mode .app-container { width: 100%; max-width: none; padding: 13px; border: 0; border-radius: 0; }
+html.pip-mode .app-container h1 { margin-bottom: 9px; }
+html.pip-mode .timer-section { padding-block: 11px 12px; }
+html.pip-mode .time-display { font-size: clamp(2.4rem, 15vw, 4.2rem); }
 
-body.mode-work .btn.primary, html.pip-mode .app-container.mode-work .btn.primary { color: #ba4949; }
-body.mode-break .btn.primary, html.pip-mode .app-container.mode-break .btn.primary { color: #38858a; }
-body.mode-long-break .btn.primary, html.pip-mode .app-container.mode-long-break .btn.primary { color: #397097; }
-
-
-/* --- ESTILOS EXCLUSIVOS DO MODO PIP --- */
-html.pip-mode body {
-    background-color: transparent !important;
-    min-height: auto;
-    display: block;
-    padding: 0;
-    overflow: hidden; /* Remove scroll da janela PiP */
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: none; }
 }
-
-html.pip-mode .app-container {
-    max-width: none;
-    width: 100%;
-    height: 100vh;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-}
-
-html.pip-mode .settings {
-    margin-bottom: 10px;
-    padding: 5px;
-    transform: scale(0.8); /* Faz as configs menores no PiP */
-}
-
-html.pip-mode .timer-section { margin-bottom: 10px; }
-html.pip-mode .time-display { font-size: 70px; }
-html.pip-mode .controls .btn { padding: 10px 20px; font-size: 14px; }

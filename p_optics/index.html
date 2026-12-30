@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RayLens Lab | Bancada Ótica & Traçado de Raios 2D</title>
-  <meta name="description" content="Simulador interativo de ótica geométrica e ray tracing 2D a 60 FPS com renderização luminescente, refração de Snell-Descartes, reflexão interna total (TIR) e dispersão cromática.">
+  <meta name="description" content="Monte uma bancada de óptica com lentes, espelhos e prismas. Siga os raios que refletem e refratam a cada interface.">
 
   <!-- Fontes Tipográficas: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,6 +16,7 @@
 
   <!-- Stylesheet -->
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="optics-body">
   <!-- Barra de Navegação Superior / Header de Instrumentação -->
@@ -30,7 +31,7 @@
         </div>
         <div class="brand-text">
           <h1>RayLens Lab <span class="tag-version">OPTICS 2D</span></h1>
-          <p class="brand-subtitle">Traçado de Raios &amp; Ótica Geométrica no Navegador</p>
+          <p class="brand-subtitle">Reflexão, refração e lentes</p>
         </div>
       </div>
     </div>
@@ -73,21 +74,21 @@
             <i class="fas fa-mountain text-violet"></i>
             <div class="item-info">
               <strong>Prisma de Newton</strong>
-              <small>Dispersão espectral da luz branca em 7 componentes</small>
+              <small>Sete comprimentos de onda desviam por ângulos diferentes</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="lens">
             <i class="fas fa-eye text-cyan"></i>
             <div class="item-info">
               <strong>Foco em Lente Biconvexa</strong>
-              <small>Feixe colimado convergindo no ponto focal real</small>
+              <small>Raios paralelos passam por uma lente convergente</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="fiber">
             <i class="fas fa-wave-square text-emerald"></i>
             <div class="item-info">
               <strong>Fibra Ótica (Guia de Onda)</strong>
-              <small>Condução de sinal via Reflexão Interna Total (TIR)</small>
+              <small>Um feixe fica confinado dentro de um bloco de vidro</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="telescope">
@@ -282,7 +283,7 @@
             <div class="toggle-row">
               <div>
                 <strong class="toggle-title">Dispersão Cromática</strong>
-                <p class="toggle-desc">Separação de Cauchy de acordo com λ</p>
+                <p class="toggle-desc">Varia o índice com o comprimento de onda</p>
               </div>
               <label class="switch-toggle">
                 <input type="checkbox" id="prop-dispersion-toggle">
@@ -344,6 +345,11 @@
           </div>
         </div>
       </div>
+
+      <details class="model-note">
+        <summary>Modelo da bancada</summary>
+        <p>O traçado aplica Snell e Fresnel a raios. A fibra é representada por um bloco 2D. O foco marcado na lente é paraxial e calculado em 550 nm. Raios longe do eixo podem cruzar em outros pontos.</p>
+      </details>
     </aside>
   </main>
 
@@ -353,7 +359,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <i class="fas fa-keyboard text-cyan"></i>
-          <h3>Atalhos de Teclado &amp; Guia de Operação</h3>
+          <h3>Atalhos da bancada</h3>
         </div>
         <button class="modal-close-btn" id="btn-close-modal">
           <i class="fas fa-times"></i>
@@ -418,6 +424,6 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <!-- Script Modular da Aplicação -->
-  <script src="script.js"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>

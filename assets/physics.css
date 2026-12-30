@@ -1,0 +1,65 @@
+/* Shared controls and notes for the physics demos. */
+.app-header .tag-version,
+.app-header .tag-algo,
+.app-header .brand-icon,
+.app-header .brand-logo {
+  display: none;
+}
+
+.app-header .btn,
+.app-header .telemetry-pill,
+.app-header .header-divider,
+.sensor-panel .metric-card,
+.sensor-panel .preset-info-card,
+.hud-telemetry-panel,
+.hud-parameters-panel,
+.floating-inspector {
+  box-shadow: none;
+}
+
+.app-header .btn-primary {
+  background: #173931;
+  border: 1px solid #42675b;
+  color: #e5f5ee;
+}
+
+.app-header .btn-primary:hover,
+.app-header .btn-primary.active {
+  background: #285144;
+}
+
+.app-header .telemetry-pill {
+  background: transparent;
+}
+
+.app-header .brand-subtitle {
+  color: #b9beb9;
+}
+
+.app-header button:focus-visible,
+.model-note summary:focus-visible {
+  outline: 2px solid #92ccb5;
+  outline-offset: 3px;
+}
+
+.model-note {
+  margin: 10px 12px 12px;
+  padding-top: 9px;
+  border-top: 1px solid #3c423e;
+  color: #c8cbc6;
+  font-size: .8rem;
+  line-height: 1.5;
+}
+
+.model-note summary {
+  color: #e4e8df;
+  cursor: pointer;
+}
+
+.model-note p {
+  margin-top: 7px;
+}
+
+#optics-canvas {
+  touch-action: none;
+}

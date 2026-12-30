@@ -338,7 +338,6 @@
           dir: dir.clone(),
           wavelength: wl,
           intensity: 0.9,
-          currentMedium: 1.0,
           depth: 0,
           parentId: null
         }));
@@ -349,7 +348,6 @@
         dir: dir,
         wavelength: this.wavelength,
         intensity: this.beamIntensity,
-        currentMedium: 1.0,
         depth: 0,
         parentId: null
       }];
@@ -425,8 +423,7 @@
               dir: dir.clone(),
               wavelength: wl,
               intensity: 0.8,
-              currentMedium: 1.0,
-              depth: 0,
+                  depth: 0,
               parentId: null
             });
           });
@@ -436,8 +433,7 @@
             dir: dir.clone(),
             wavelength: this.wavelength,
             intensity: 1.0,
-            currentMedium: 1.0,
-            depth: 0,
+              depth: 0,
             parentId: null
           });
         }
@@ -502,7 +498,6 @@
           dir: new Vec2(Math.cos(ang), Math.sin(ang)),
           wavelength: this.wavelength,
           intensity: 0.8,
-          currentMedium: 1.0,
           depth: 0,
           parentId: null
         });
@@ -608,12 +603,14 @@
 
     containsPoint(px, py) {
       const p = new Vec2(px - this.x, py - this.y).rotate(-this.rotation);
-      return Math.hypot(p.x, p.y) <= 40;
+      const fromCenter = new Vec2(p.x - this.radius, p.y);
+      const angle = Math.atan2(p.y, this.radius - p.x);
+      return Math.abs(fromCenter.length() - this.radius) <= 12 && Math.abs(angle) <= this.apertureAngle / 2 + 0.04;
     }
 
     getSurfaces() {
       // Centro do círculo do espelho
-      // Para espelho côncavo voltado para a esquerda, centro está em +radius no eixo local X
+      // No eixo local, o lado côncavo fica voltado para +x.
       const centerLocal = new Vec2(this.radius, 0);
       const centerGlobal = centerLocal.rotate(this.rotation).add(new Vec2(this.x, this.y));
 
@@ -658,8 +655,8 @@
         const theta = start + i * dTheta;
         const x1 = cx + Math.cos(theta) * this.radius;
         const y1 = cy + Math.sin(theta) * this.radius;
-        const x2 = cx + Math.cos(theta) * (this.radius - 8);
-        const y2 = cy + Math.sin(theta) * (this.radius - 8) + 3;
+        const x2 = cx + Math.cos(theta) * (this.radius + 8);
+        const y2 = cy + Math.sin(theta) * (this.radius + 8) + 3;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
         ctx.lineTo(x2, y2);
@@ -759,11 +756,11 @@
       // Teste de ponto dentro do triângulo equilátero local
       const p = new Vec2(px - this.x, py - this.y).rotate(-this.rotation);
       const h = (Math.sqrt(3) / 2) * this.side;
-      const y0 = -h / 3;
-      const y1 = (2 * h) / 3;
+      const y0 = -2 * h / 3;
+      const y1 = h / 3;
       if (p.y < y0 || p.y > y1) return false;
-      const halfW = (this.side / 2) * (1 - (p.y - y0) / h);
-      return Math.abs(p.x) <= halfW + 4;
+      const halfW = (this.side / 2) * ((p.y - y0) / h);
+      return Math.abs(p.x) <= halfW;
     }
 
     getIndexAt(wavelength) {
@@ -827,63 +824,69 @@
     }
   }
 
-  class BiconvexLens extends OpticalElement {
-    constructor(x, y, rotation = 0) {
-      super('refractor-lens-convex', x, y, rotation);
-      this.name = 'Lente Biconvexa';
+  class SphericalLens extends OpticalElement {
+    constructor(type, x, y, rotation, concave) {
+      super(type, x, y, rotation);
+      this.name = concave ? 'Lente Bicôncava' : 'Lente Biconvexa';
       this.category = 'refractor';
-      this.height = 140;       // Abertura vertical
-      this.thickness = 32;     // Espessura central
-      this.refractiveIndex = 1.52; // Vidro Crown
-      this.radius = 180;       // Raio de curvatura das faces esféricas
+      this.concave = concave;
+      this.height = 140;
+      this.thickness = concave ? 12 : 32;
+      this.refractiveIndex = 1.52;
+      this.radius = concave ? 160 : 180;
+    }
+
+    geometry() {
+      const radius = Math.max(this.height / 2 + 1, this.radius);
+      const sagLimit = this.thickness / 2 - 2;
+      const maxHalfHeight = Math.sqrt(2 * radius * sagLimit - sagLimit ** 2);
+      const halfHeight = this.concave ? this.height / 2 : Math.min(this.height / 2, maxHalfHeight);
+      const sign = this.concave ? -1 : 1;
+      const centerX = sign * radius - this.thickness / 2;
+      const halfAngle = Math.asin(halfHeight / radius);
+      const edgeX = this.thickness / 2 - sign * (radius - Math.sqrt(radius ** 2 - halfHeight ** 2));
+      return { radius, sign, halfHeight, centerX, halfAngle, edgeX };
     }
 
     containsPoint(px, py) {
       const p = new Vec2(px - this.x, py - this.y).rotate(-this.rotation);
-      return Math.abs(p.x) <= this.thickness / 2 + 8 && Math.abs(p.y) <= this.height / 2;
+      const { radius, sign, halfHeight } = this.geometry();
+      if (Math.abs(p.y) > halfHeight) return false;
+      const halfWidth = this.thickness / 2 - sign * (radius - Math.sqrt(radius ** 2 - p.y ** 2));
+      return Math.abs(p.x) <= halfWidth;
     }
 
     getIndexAt(wavelength) {
-      return this.refractiveIndex + (CAUCHY_B / (wavelength * wavelength));
+      return this.refractiveIndex + CAUCHY_B / wavelength ** 2;
+    }
+
+    toWorld(x, y) {
+      return new Vec2(x, y).rotate(this.rotation).add(new Vec2(this.x, this.y));
     }
 
     getSurfaces() {
-      // Modelo de lente convergente com duas calotas esféricas
-      // Centro da face esquerda fica no eixo +X local, arco voltado para -X
-      // Centro da face direita fica no eixo -X local, arco voltado para +X
-      const halfH = this.height / 2;
-      const r = Math.max(halfH + 10, this.radius);
-
-      // Distância do centro do círculo até o eixo vertical
-      const d = Math.sqrt(Math.max(1, r * r - halfH * halfH));
-      const arcHalfAngle = Math.asin(halfH / r);
-
-      const centerRightGlobal = new Vec2(d - this.thickness / 4, 0).rotate(this.rotation).add(new Vec2(this.x, this.y));
-      const centerLeftGlobal = new Vec2(-d + this.thickness / 4, 0).rotate(this.rotation).add(new Vec2(this.x, this.y));
-
-      const angleRight = this.rotation + Math.PI;
-      const angleLeft = this.rotation;
-
-      return [
-        {
+      const { radius, centerX, halfAngle } = this.geometry();
+      return [-1, 1].map(side => {
+        const angle = this.rotation + ((side < 0) !== this.concave ? Math.PI : 0);
+        return {
           type: 'refractor-arc',
-          center: centerRightGlobal,
-          radius: r,
-          startAngle: angleRight - arcHalfAngle,
-          endAngle: angleRight + arcHalfAngle,
-          isConcave: false,
+          center: this.toWorld(-side * centerX, 0),
+          radius,
+          startAngle: angle - halfAngle,
+          endAngle: angle + halfAngle,
           element: this
-        },
-        {
-          type: 'refractor-arc',
-          center: centerLeftGlobal,
-          radius: r,
-          startAngle: angleLeft - arcHalfAngle,
-          endAngle: angleLeft + arcHalfAngle,
-          isConcave: false,
-          element: this
-        }
-      ];
+        };
+      });
+    }
+
+    getSegments() {
+      const { halfHeight, edgeX } = this.geometry();
+      return [-halfHeight, halfHeight].map(y => ({
+        type: 'refractor-segment',
+        p1: this.toWorld(-edgeX, y),
+        p2: this.toWorld(edgeX, y),
+        element: this
+      }));
     }
 
     draw(ctx, isSelected) {
@@ -891,126 +894,43 @@
       ctx.translate(this.x, this.y);
       ctx.rotate(this.rotation);
 
-      const halfH = this.height / 2;
-      const r = Math.max(halfH + 10, this.radius);
-      const d = Math.sqrt(Math.max(1, r * r - halfH * halfH));
-      const arcHalfAngle = Math.asin(halfH / r);
-
+      const { radius, centerX, halfAngle, halfHeight } = this.geometry();
+      const leftAngle = this.concave ? 0 : Math.PI;
+      const rightAngle = this.concave ? Math.PI : 0;
+      const direction = this.concave ? -1 : 1;
       ctx.beginPath();
-      // Arco da face esquerda
-      ctx.arc(d - this.thickness / 4, 0, r, Math.PI - arcHalfAngle, Math.PI + arcHalfAngle, false);
-      // Arco da face direita
-      ctx.arc(-d + this.thickness / 4, 0, r, -arcHalfAngle, arcHalfAngle, false);
+      ctx.arc(centerX, 0, radius, leftAngle - direction * halfAngle, leftAngle + direction * halfAngle, this.concave);
+      ctx.arc(-centerX, 0, radius, rightAngle - direction * halfAngle, rightAngle + direction * halfAngle, this.concave);
       ctx.closePath();
-
-      const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, halfH);
-      grad.addColorStop(0, 'rgba(6, 182, 212, 0.22)');
-      grad.addColorStop(1, 'rgba(30, 41, 59, 0.12)');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = 'rgba(6, 182, 212, 0.12)';
       ctx.fill();
-
-      ctx.strokeStyle = isSelected ? '#06b6d4' : 'rgba(56, 189, 248, 0.5)';
+      ctx.strokeStyle = isSelected ? '#06b6d4' : 'rgba(56, 189, 248, 0.55)';
       ctx.lineWidth = isSelected ? 2 : 1.5;
       ctx.stroke();
 
-      // Distância focal aproximada (Fórmula dos Fabricantes de Lentes: 1/f = (n - 1)(2/R))
-      const f = r / (2 * (this.refractiveIndex - 1));
-      ctx.font = '9px JetBrains Mono';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+      const n = this.getIndexAt(550);
+      const r1 = this.concave ? -radius : radius;
+      const r2 = -r1;
+      const power = (n - 1) * (1 / r1 - 1 / r2 + (n - 1) * this.thickness / (n * r1 * r2));
+      ctx.font = '10px JetBrains Mono';
+      ctx.fillStyle = '#d4d4d8';
       ctx.textAlign = 'center';
-      ctx.fillText(`f ≈ ${Math.round(f)}px`, 0, -halfH + 14);
+      ctx.fillText(`f ≈ ${Math.round(1 / power)} px (550 nm)`, 0, -halfHeight - 8);
 
       ctx.restore();
-
       if (isSelected) this.drawGizmo(ctx);
     }
   }
 
-  class BiconcaveLens extends OpticalElement {
+  class BiconvexLens extends SphericalLens {
     constructor(x, y, rotation = 0) {
-      super('refractor-lens-concave', x, y, rotation);
-      this.name = 'Lente Bicôncava';
-      this.category = 'refractor';
-      this.height = 140;
-      this.edgeThickness = 40;
-      this.centerThickness = 12;
-      this.refractiveIndex = 1.52;
-      this.radius = 160;
+      super('refractor-lens-convex', x, y, rotation, false);
     }
+  }
 
-    containsPoint(px, py) {
-      const p = new Vec2(px - this.x, py - this.y).rotate(-this.rotation);
-      return Math.abs(p.x) <= this.edgeThickness / 2 && Math.abs(p.y) <= this.height / 2;
-    }
-
-    getIndexAt(wavelength) {
-      return this.refractiveIndex + (CAUCHY_B / (wavelength * wavelength));
-    }
-
-    getSurfaces() {
-      const halfH = this.height / 2;
-      const r = Math.max(halfH + 10, this.radius);
-      const d = Math.sqrt(Math.max(1, r * r - halfH * halfH));
-      const arcHalfAngle = Math.asin(halfH / r);
-
-      const centerLeftGlobal = new Vec2(-d - this.centerThickness / 2, 0).rotate(this.rotation).add(new Vec2(this.x, this.y));
-      const centerRightGlobal = new Vec2(d + this.centerThickness / 2, 0).rotate(this.rotation).add(new Vec2(this.x, this.y));
-
-      return [
-        {
-          type: 'refractor-arc',
-          center: centerLeftGlobal,
-          radius: r,
-          startAngle: this.rotation - arcHalfAngle,
-          endAngle: this.rotation + arcHalfAngle,
-          isConcave: true,
-          element: this
-        },
-        {
-          type: 'refractor-arc',
-          center: centerRightGlobal,
-          radius: r,
-          startAngle: this.rotation + Math.PI - arcHalfAngle,
-          endAngle: this.rotation + Math.PI + arcHalfAngle,
-          isConcave: true,
-          element: this
-        }
-      ];
-    }
-
-    draw(ctx, isSelected) {
-      ctx.save();
-      ctx.translate(this.x, this.y);
-      ctx.rotate(this.rotation);
-
-      const halfH = this.height / 2;
-      const r = Math.max(halfH + 10, this.radius);
-      const d = Math.sqrt(Math.max(1, r * r - halfH * halfH));
-      const arcHalfAngle = Math.asin(halfH / r);
-      const halfEdge = this.edgeThickness / 2;
-
-      ctx.beginPath();
-      // Top cap
-      ctx.moveTo(-halfEdge, -halfH);
-      ctx.lineTo(halfEdge, -halfH);
-      // Arco côncavo direito
-      ctx.arc(d + this.centerThickness / 2, 0, r, Math.PI - arcHalfAngle, Math.PI + arcHalfAngle, false);
-      // Bottom cap
-      ctx.lineTo(-halfEdge, halfH);
-      // Arco côncavo esquerdo
-      ctx.arc(-d - this.centerThickness / 2, 0, r, arcHalfAngle, -arcHalfAngle, true);
-      ctx.closePath();
-
-      ctx.fillStyle = 'rgba(6, 182, 212, 0.12)';
-      ctx.fill();
-
-      ctx.strokeStyle = isSelected ? '#06b6d4' : 'rgba(56, 189, 248, 0.45)';
-      ctx.lineWidth = isSelected ? 2 : 1.5;
-      ctx.stroke();
-
-      ctx.restore();
-
-      if (isSelected) this.drawGizmo(ctx);
+  class BiconcaveLens extends SphericalLens {
+    constructor(x, y, rotation = 0) {
+      super('refractor-lens-concave', x, y, rotation, true);
     }
   }
 
@@ -1067,7 +987,10 @@
       // Coleta raios iniciais de todos os emissores
       for (const elem of this.elements) {
         if (elem.category === 'emitter' && elem.getInitialRays) {
-          initialRays.push(...elem.getInitialRays());
+          for (const ray of elem.getInitialRays()) {
+            ray.medium = this.elements.findLast(material => material.category === 'refractor' && material.containsPoint(ray.origin.x, ray.origin.y));
+            initialRays.push(ray);
+          }
         }
       }
 
@@ -1088,7 +1011,6 @@
         // Testa interseção com segmentos (espelhos e dioptros planos)
         for (const seg of segments) {
           // Evita auto-interseção imediata no mesmo segmento
-          if (ray.lastSurface === seg) continue;
 
           const hit = intersectRaySegment(ray.origin, ray.dir, seg.p1, seg.p2);
           if (hit && hit.distance < minDistance) {
@@ -1104,7 +1026,6 @@
 
         // Testa interseção com arcos circulares (espelhos esféricos e lentes)
         for (const arc of arcs) {
-          if (ray.lastSurface === arc) continue;
 
           const hit = intersectRayArc(
             ray.origin,
@@ -1149,6 +1070,9 @@
 
           // CASO A: Espelho (Reflexão Pura)
           if (elem.category === 'mirror') {
+            const front = closestHit.surface.type === 'mirror-arc'
+              ? closestHit.surface.center.sub(hitPoint) : new Vec2(1, 0).rotate(elem.rotation);
+            if (elem.frontOnly && ray.dir.dot(front) >= 0) continue;
             // r̂ = d̂ - 2(d̂ · n̂)n̂
             const dDotN = ray.dir.dot(normal);
             const reflDir = ray.dir.sub(normal.scale(2 * dDotN)).normalize();
@@ -1158,9 +1082,8 @@
               dir: reflDir,
               wavelength: ray.wavelength,
               intensity: ray.intensity * 0.98,
-              currentMedium: ray.currentMedium,
+              medium: ray.medium,
               depth: ray.depth + 1,
-              lastSurface: closestHit.surface
             });
           }
           // CASO B: Refrator (Lei de Snell-Descartes & TIR)
@@ -1168,11 +1091,11 @@
             const materialIndex = elem.getIndexAt ? elem.getIndexAt(ray.wavelength) : elem.refractiveIndex;
 
             // Determina se o raio está entrando no material ou saindo para o ar (1.0)
-            const entering = Math.abs(ray.currentMedium - 1.0) < 1e-4;
-            const n1 = entering ? 1.0 : materialIndex;
-            const n2 = entering ? materialIndex : 1.0;
+            const nextMedium = ray.medium === elem ? undefined : elem;
+            const n1 = ray.medium ? ray.medium.getIndexAt(ray.wavelength) : 1;
+            const n2 = nextMedium ? materialIndex : 1;
 
-            const cosTheta1 = -ray.dir.dot(normal);
+            const cosTheta1 = Math.max(0, Math.min(1, -ray.dir.dot(normal)));
             const r = n1 / n2;
             const sin2Theta2 = r * r * (1.0 - cosTheta1 * cosTheta1);
 
@@ -1187,18 +1110,18 @@
                 dir: reflDir,
                 wavelength: ray.wavelength,
                 intensity: ray.intensity,
-                currentMedium: ray.currentMedium,
+                medium: ray.medium,
                 depth: ray.depth + 1,
-                lastSurface: closestHit.surface
-              });
+                });
             } else {
               // Refração de Snell: t̂ = r*d̂ + (r*cosθ1 - sqrt(1 - sin²θ2))*n̂
               const cosTheta2 = Math.sqrt(1.0 - sin2Theta2);
               const refrDir = ray.dir.scale(r).add(normal.scale(r * cosTheta1 - cosTheta2)).normalize();
 
-              // Aproximação de Fresnel (Schlick) para intensidade transmitida vs refletida
-              const r0 = Math.pow((n1 - n2) / (n1 + n2), 2);
-              const fresnelR = r0 + (1 - r0) * Math.pow(1 - cosTheta1, 5);
+              // Média das duas polarizações para luz não polarizada.
+              const rs = (n1 * cosTheta1 - n2 * cosTheta2) / (n1 * cosTheta1 + n2 * cosTheta2);
+              const rp = (n2 * cosTheta1 - n1 * cosTheta2) / (n2 * cosTheta1 + n1 * cosTheta2);
+              const fresnelR = n1 === n2 ? 0 : (rs ** 2 + rp ** 2) / 2;
 
               // Raio refratado primário
               rayQueue.push({
@@ -1206,23 +1129,21 @@
                 dir: refrDir,
                 wavelength: ray.wavelength,
                 intensity: ray.intensity * (1.0 - fresnelR),
-                currentMedium: n2,
+                medium: nextMedium,
                 depth: ray.depth + 1,
-                lastSurface: closestHit.surface
-              });
+                });
 
               // Raio refletido de Fresnel secundário (apenas se tiver intensidade perceptível)
-              if (fresnelR > 0.08 && ray.depth < 3) {
+              if (ray.intensity * fresnelR >= 0.03) {
                 const reflDir = ray.dir.sub(normal.scale(2 * ray.dir.dot(normal))).normalize();
                 rayQueue.push({
                   origin: hitPoint.add(reflDir.scale(EPSILON * 4)),
                   dir: reflDir,
                   wavelength: ray.wavelength,
                   intensity: ray.intensity * fresnelR,
-                  currentMedium: ray.currentMedium,
+                  medium: ray.medium,
                   depth: ray.depth + 1,
-                  lastSurface: closestHit.surface
-                });
+                    });
               }
             }
           }
@@ -1346,14 +1267,22 @@
       const rect = this.viewport.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
 
-      this.width = rect.width;
-      this.height = rect.height;
+      if (!rect.width || !rect.height) return;
+      const scale = Math.max(1, 720 / rect.width, 340 / rect.height);
+      const width = rect.width * scale;
+      const height = rect.height * scale;
+      if (this.width > 0 && this.height > 0) {
+        for (const element of this.engine.elements) {
+          element.x += (width - this.width) / 2;
+          element.y += (height - this.height) / 2;
+        }
+      }
+      this.width = width;
+      this.height = height;
 
-      this.canvas.width = this.width * dpr;
-      this.canvas.height = this.height * dpr;
-
-      this.ctx.resetTransform();
-      this.ctx.scale(dpr, dpr);
+      this.canvas.width = rect.width * dpr;
+      this.canvas.height = rect.height * dpr;
+      this.ctx.setTransform(dpr / scale, 0, 0, dpr / scale, 0, 0);
     }
 
     // Vinculação de Eventos DOM e Interações
@@ -1363,9 +1292,10 @@
       });
 
       // Canvas Mouse & Touch Events
-      this.canvas.addEventListener('mousedown', (e) => this.onMouseDown(e));
-      window.addEventListener('mousemove', (e) => this.onMouseMove(e));
-      window.addEventListener('mouseup', () => this.onMouseUp());
+      this.canvas.addEventListener('pointerdown', (e) => this.onMouseDown(e));
+      window.addEventListener('pointermove', (e) => this.onMouseMove(e));
+      window.addEventListener('pointerup', () => this.onMouseUp());
+      window.addEventListener('pointercancel', () => this.onMouseUp());
 
       // Toolbar de Instrumentos Óticos
       document.querySelectorAll('.tool-btn').forEach(btn => {
@@ -1586,8 +1516,8 @@
     getCanvasMousePos(e) {
       const rect = this.canvas.getBoundingClientRect();
       return new Vec2(
-        e.clientX - rect.left,
-        e.clientY - rect.top
+        (e.clientX - rect.left) * this.width / rect.width,
+        (e.clientY - rect.top) * this.height / rect.height
       );
     }
 
@@ -1884,7 +1814,7 @@
       switch (presetName) {
         case 'prism': {
           // Preset 1: Prisma de Newton com Dispersão Espectral de Luz Branca
-          const laser = new LaserEmitter(cx - 240, cy - 30, 20 * DEG2RAD);
+          const laser = new LaserEmitter(cx - 240, cy + 70, -18 * DEG2RAD);
           laser.isWhiteLight = true;
 
           const prism = new TriangularPrism(cx, cy, 0);
@@ -1930,7 +1860,7 @@
           this.engine.addElement(laser);
           this.engine.addElement(fiber);
           this.selectElement(laser);
-          this.showToast('Preset: Fibra Ótica & Reflexão Total (TIR)');
+          this.showToast('Guia de vidro por reflexão interna total');
           break;
         }
 
@@ -1942,18 +1872,20 @@
           beam.wavelength = 532; // Verde
 
           // Espelho primário côncavo no fundo
-          const concaveMirror = new CurvedMirror(cx + 180, cy - 20, 0);
+          const concaveMirror = new CurvedMirror(cx + 180, cy - 20, Math.PI);
           concaveMirror.radius = 280;
+          concaveMirror.frontOnly = true;
 
           // Espelho plano secundário a 45° refletindo para o topo
-          const flatMirror = new PlaneMirror(cx - 20, cy - 20, -45 * DEG2RAD);
+          const flatMirror = new PlaneMirror(cx + 85, cy - 20, -45 * DEG2RAD);
           flatMirror.length = 50;
+          flatMirror.frontOnly = true;
 
           this.engine.addElement(beam);
           this.engine.addElement(concaveMirror);
           this.engine.addElement(flatMirror);
           this.selectElement(concaveMirror);
-          this.showToast('Preset: Telescópio de Newton');
+          this.showToast('Telescópio de Newton');
           break;
         }
       }

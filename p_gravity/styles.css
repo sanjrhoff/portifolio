@@ -95,8 +95,6 @@ html, body {
 .app-header {
   height: var(--header-height);
   background: var(--bg-hud-surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
@@ -341,7 +339,6 @@ html, body {
   flex-direction: column;
   padding: 6px;
   z-index: 200;
-  backdrop-filter: blur(20px);
 }
 
 .dropdown-container.open .dropdown-menu {
@@ -438,7 +435,6 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   background: rgba(14, 14, 18, 0.82);
-  backdrop-filter: blur(12px);
   padding: 6px 18px;
   border-radius: 30px;
   border: 1px solid var(--border-subtle);
@@ -480,8 +476,6 @@ html, body {
   left: 16px;
   width: 270px;
   background: var(--bg-hud-surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-hud);
@@ -617,8 +611,6 @@ html, body {
   right: 16px;
   width: 290px;
   background: var(--bg-hud-surface);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-hud);
@@ -774,8 +766,6 @@ html, body {
   width: 100vw;
   height: 100vh;
   background: rgba(5, 5, 8, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;

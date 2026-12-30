@@ -30,7 +30,7 @@ const resetBtn = document.getElementById('reset-btn');
 // --- LÓGICA DO PIP ---
 
 // 1. Detectar Suporte e Mostrar o Botão
-if ('documentPictureInPicture' in window) {
+if (window === window.top && 'documentPictureInPicture' in window) {
     pipGroup.classList.remove('hidden');
 }
 
@@ -64,11 +64,6 @@ async function togglePip() {
             .join(" ");
         pipWindow.document.head.appendChild(styleSheet);
         
-        // Copia a fonte do FontAwesome
-        const fontLink = document.createElement("link");
-        fontLink.rel = "stylesheet";
-        fontLink.href = "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css";
-        pipWindow.document.head.appendChild(fontLink);
 
         // Adiciona classe 'pip-mode' no HTML da janela flutuante
         pipWindow.document.documentElement.classList.add('pip-mode');
@@ -77,7 +72,8 @@ async function togglePip() {
         pipWindow.document.body.appendChild(appContainer);
         
         // Muda o ícone do botão
-        pipBtn.innerHTML = '<i class="fas fa-compress-alt"></i>';
+        pipBtn.textContent = 'Voltar para a aba';
+        pipBtn.setAttribute('aria-pressed', 'true');
 
         // Lógica para quando a janela PiP for fechada
         pipWindow.addEventListener("pagehide", (event) => {
@@ -85,7 +81,8 @@ async function togglePip() {
             // Move o elemento do app de volta para a janela principal
             body.appendChild(appContainer);
             // Restaura o ícone
-            pipBtn.innerHTML = '<i class="fas fa-external-link-alt"></i>';
+            pipBtn.textContent = 'Janela flutuante';
+            pipBtn.setAttribute('aria-pressed', 'false');
         });
 
     } catch (error) {

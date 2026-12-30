@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OrbitN | Simulador Gravitacional de N-Corpos &amp; Dinâmica Orbital</title>
-  <meta name="description" content="Simulador astrofísico de gravitação universal para sistemas de N-corpos com integrador simplético Velocity Verlet, conservação de energia mecânica, colisões inelásticas e presets dos Três Corpos e Figura de Oito.">
+  <meta name="description" content="Integre órbitas newtonianas de vários corpos e explore a figura de oito, uma estrela binária e encontros gravitacionais.">
 
   <!-- Fontes Tipográficas: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,7 +15,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="../assets/physics.css?v=1">
 </head>
 <body class="gravity-body">
   <!-- Header de Telemetria e Console Orbital -->
@@ -30,7 +31,7 @@
         </div>
         <div class="brand-text">
           <h1>OrbitN <span class="tag-version">VERLET O(Δt²)</span></h1>
-          <p class="brand-subtitle">Simulador Gravitacional de N-Corpos &amp; Mecânica Celeste</p>
+          <p class="brand-subtitle">Órbitas e encontros gravitacionais</p>
         </div>
       </div>
     </div>
@@ -60,16 +61,16 @@
       <div class="dropdown-container">
         <button class="btn btn-secondary dropdown-toggle" id="btn-presets-toggle" aria-haspopup="true" aria-expanded="false" title="Carregar configurações de mecânica celeste">
           <i class="fas fa-globe-americas"></i>
-          <span>Presets Orbitais</span>
+          <span>Cenários</span>
           <i class="fas fa-chevron-down caret"></i>
         </button>
         <div class="dropdown-menu" id="presets-dropdown-menu">
-          <div class="dropdown-header">SISTEMAS GRAVITACIONAIS (1-5)</div>
+          <div class="dropdown-header">ÓRBITAS E ENCONTROS (1–5)</div>
           <button class="dropdown-item" data-preset="solar">
             <i class="fas fa-sun text-solar"></i>
             <div class="item-info">
               <strong>Sistema Solar Interno</strong>
-              <small>Sol central, Mercúrio, Terra com Lua e Marte</small>
+              <small>Sol, três planetas e uma lua em escala ilustrativa</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="three-body">
@@ -83,36 +84,36 @@
             <i class="fas fa-infinity text-emerald"></i>
             <div class="item-info">
               <strong>Figura em 8 (Moore-Chenciner)</strong>
-              <small>Solução coreográfica periódica estável de 3 corpos</small>
+              <small>Três massas iguais percorrem o mesmo oito</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="galaxy-collision">
             <i class="fas fa-meteor text-violet"></i>
             <div class="item-info">
               <strong>Colisão de Duas Galáxias</strong>
-              <small>Interação gravitacional de maré e fusão de núcleos</small>
+              <small>Dois discos de partículas passam um pelo outro</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="binary-star">
             <i class="fas fa-ring text-amber"></i>
             <div class="item-info">
               <strong>Estrela Binária ("Tatooine")</strong>
-              <small>Duas estrelas com planeta circumbinário estável</small>
+              <small>Um planeta orbita duas estrelas</small>
             </div>
           </button>
-          <div class="dropdown-header">RELATIVIDADE &amp; BURACOS NEGROS (6-7)</div>
+          <div class="dropdown-header">BURACOS NEGROS (6–7)</div>
           <button class="dropdown-item" data-preset="blackhole_accretion">
             <i class="fas fa-circle-notch text-violet"></i>
             <div class="item-info">
               <strong>Buraco Negro &amp; Disco de Acreção (Gargantua)</strong>
-              <small>Singularidade central, disco kepleriano térmico e planeta estável</small>
+              <small>Disco ilustrativo em gravidade newtoniana</small>
             </div>
           </button>
           <button class="dropdown-item" data-preset="blackhole_tde">
             <i class="fas fa-meteor text-amber"></i>
             <div class="item-info">
               <strong>Espaguetificação Estelar (TDE)</strong>
-              <small>Rompimento por maré no Limite de Roche e fita de acreção</small>
+              <small>A estrela se rompe quando a estimativa de maré supera sua autogravidade</small>
             </div>
           </button>
         </div>
@@ -151,7 +152,7 @@
 
       <div class="hud-metrics-grid">
         <div class="hud-metric-card">
-          <span class="metric-label">Corpos Vivos</span>
+          <span class="metric-label">Corpos</span>
           <span class="metric-val text-bright" id="telemetry-bodies-count">0</span>
         </div>
         <div class="hud-metric-card">
@@ -161,7 +162,7 @@
         <div class="hud-metric-card full-width">
           <div class="metric-row">
             <span class="metric-label">Energia Total (E = K + U)</span>
-            <span class="metric-val mono-sm" id="telemetry-energy-val">0.00 J</span>
+            <span class="metric-val mono-sm" id="telemetry-energy-val">—</span>
           </div>
           <div class="energy-conservation-row">
             <span class="conservation-label">Desvio de Conservação ΔE/E₀:</span>
@@ -176,7 +177,7 @@
         </div>
         <div class="hud-metric-card full-width relativistic-hud" id="hud-relativistic-card">
           <div class="metric-row">
-            <span class="metric-label"><i class="fas fa-circle-notch text-violet"></i> Singularidade (R_s / R_ph)</span>
+            <span class="metric-label"><i class="fas fa-circle-notch text-violet"></i> Raios de Schwarzschild e de fótons</span>
             <span class="metric-val mono-sm text-cyan" id="telemetry-schwarzschild-val">Inativo</span>
           </div>
           <div class="energy-conservation-row">
@@ -198,7 +199,7 @@
 
       <!-- HUD Dinâmico de Lançamento (acompanha o cursor durante o drag) -->
       <div class="launch-aim-hud" id="launch-aim-hud" style="display: none;">
-        <span id="launch-aim-v">v: 0.00 km/s</span>
+        <span id="launch-aim-v">v: 0.00 u./s</span>
         <span id="launch-aim-angle">θ: 0.0°</span>
       </div>
     </div>
@@ -256,10 +257,10 @@
 
         <div class="param-group">
           <div class="param-label-row">
-            <label for="input-softening-eps" title="Parâmetro de suavização de Plummer para prevenir forças infinitas">Plummer Softening (ε)</label>
+            <label for="input-softening-eps" title="Parâmetro de suavização de Plummer para prevenir forças infinitas">Suavização de Plummer (ε)</label>
             <span class="mono-val text-cyan" id="val-softening-eps">15 px</span>
           </div>
-          <input type="range" id="input-softening-eps" min="2" max="40" step="1" value="15" class="custom-slider">
+          <input type="range" id="input-softening-eps" min="0" max="40" step="1" value="15" class="custom-slider">
           <div class="slider-ticks">
             <span>2 px (Quase pontual)</span>
             <span>15 px (Estável)</span>
@@ -286,6 +287,11 @@
           </button>
         </div>
       </div>
+
+      <details class="model-note">
+        <summary>Escalas e aproximações</summary>
+        <p>A gravitação é newtoniana, com suavização ajustável. O Sistema Solar usa massas e distâncias ilustrativas. As cenas de buraco negro usam raios de Schwarzschild como referência visual, gravidade newtoniana e uma regra aproximada de ruptura por maré.</p>
+      </details>
     </aside>
   </main>
 
@@ -295,7 +301,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <i class="fas fa-satellite text-solar"></i>
-          <h3>OrbitN — Teclas de Operação Astrofísica</h3>
+          <h3>Atalhos do OrbitN</h3>
         </div>
         <button class="modal-close-btn" id="btn-close-modal">
           <i class="fas fa-times"></i>
@@ -338,7 +344,7 @@
             </tr>
             <tr>
               <td><kbd>1</kbd> - <kbd>7</kbd></td>
-              <td>Presets Orbitais</td>
+              <td>Cenários</td>
               <td>Solar, 3-Corpos, Fig 8, Galáxias, Binário, Gargantua, TDE</td>
             </tr>
             <tr>
@@ -365,6 +371,6 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <!-- Script Modular -->
-  <script src="script.js"></script>
+  <script src="script.js?v=13"></script>
 </body>
 </html>

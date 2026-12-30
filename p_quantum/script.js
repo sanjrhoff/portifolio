@@ -25,6 +25,13 @@
   const MASS = 1.0;                  // Massa da partícula
 
   // Coeficiente tridiagonal de Crank-Nicolson: alpha = dt / (4 * dx^2)
+  const WELL_LEFT = Math.floor(0.20 * N);
+  const WELL_RIGHT = Math.floor(0.80 * N);
+
+  function kineticEnergyAt(k) {
+    return 2 * Math.sin(k * DX / 2) ** 2 / DX ** 2;
+  }
+
   const ALPHA = DT_SUB / (4.0 * DX * DX);
 
   /* ==========================================================================
@@ -235,6 +242,13 @@
     psiR[N - 1] = 0.0;
     psiI[N - 1] = 0.0;
 
+    if (state.currentPreset === 'infinite-well') {
+      psiR.fill(0, 0, WELL_LEFT + 1);
+      psiI.fill(0, 0, WELL_LEFT + 1);
+      psiR.fill(0, WELL_RIGHT);
+      psiI.fill(0, WELL_RIGHT);
+    }
+
     normalizeWaveFunction();
   }
 
@@ -257,16 +271,18 @@
      7. SOLUCIONADOR CRANK-NICOLSON ESTÁVEL VIA TDMA COMPLEXO EM O(N)
      ========================================================================== */
   function stepCrankNicolson() {
-    // Forward Sweep (Eliminação Progressiva de Thomas): j = 1 até N-2
-    cPrimeR[0] = 0.0;
-    cPrimeI[0] = 0.0;
-    bPrimeR[0] = 0.0;
-    bPrimeI[0] = 0.0;
+    const isBox = state.currentPreset === 'infinite-well';
+    const left = isBox ? WELL_LEFT : 0;
+    const right = isBox ? WELL_RIGHT : N - 1;
+    cPrimeR[left] = 0;
+    cPrimeI[left] = 0;
+    bPrimeR[left] = 0;
+    bPrimeI[left] = 0;
 
     const alpha = ALPHA;
     const halfDt = DT_SUB * 0.5;
 
-    for (let j = 1; j < N - 1; j++) {
+    for (let j = left + 1; j < right; j++) {
       const Vj = V[j];
       const Wj = W[j];
 
@@ -304,12 +320,8 @@
       bPrimeI[j] = (numI * denomR - numR * denomI) * invDen;
     }
 
-    // Condição de Dirichlet na borda direita: psi_{N-1} = 0
-    psiR[N - 1] = 0.0;
-    psiI[N - 1] = 0.0;
-
-    // Back Substitution (Substituição Reversa de Thomas): j = N-2 até 1
-    for (let j = N - 2; j >= 1; j--) {
+    // As duas paredes de Dirichlet ficam fora da incógnita tridiagonal.
+    for (let j = right - 1; j > left; j--) {
       // psi_j = bPrime_j - cPrime_j * psi_{j+1}
       const pNextR = psiR[j + 1];
       const pNextI = psiI[j + 1];
@@ -329,13 +341,14 @@
   /* ==========================================================================
      8. CÁLCULO DE OBSERVÁVEIS QUÂNTICOS & TELEMETRIA
      ========================================================================== */
-  function computeObservables() {
+  function computeObservables(record = false) {
     let norm = 0.0;
     let expX = 0.0;
     let expX2 = 0.0;
     let expP = 0.0;
     let expP2 = 0.0;
     let expPotential = 0.0;
+    let expKinetic = 0.0;
 
     // Detectar região da barreira se não for preset de estado ligado (poço harmônico/infinito)
     const isBoundState = (state.currentPreset === 'harmonic-oscillator' || state.currentPreset === 'infinite-well');
@@ -346,11 +359,11 @@
 
     if (!isBoundState) {
       if (isStep) {
-        ja = Math.floor(state.barrierXa / DX);
+        ja = Math.round(state.barrierXa / DX);
         jb = ja;
       } else if (state.barrierXa > 0 && state.barrierXb > state.barrierXa) {
-        ja = Math.max(1, Math.floor(state.barrierXa / DX));
-        jb = Math.min(N - 2, Math.floor(state.barrierXb / DX));
+        ja = Math.max(1, Math.round(state.barrierXa / DX));
+        jb = Math.min(N - 2, Math.round(state.barrierXb / DX));
       } else {
         let barrierStart = -1;
         let barrierEnd = -1;
@@ -390,6 +403,9 @@
       expX += x * dP;
       expX2 += (x * x) * dP;
       expPotential += V[j] * dP;
+      if (j > 0) {
+        expKinetic += ((pr - psiR[j - 1]) ** 2 + (pi - psiI[j - 1]) ** 2) / (2 * DX);
+      }
 
       // Reflexão, Transmissão e Probabilidade Intrabarreira
       if (!isBoundState) {
@@ -411,9 +427,9 @@
       }
 
       // Observáveis de Momento Linear (derivadas espaciais de 4ª ordem O(dx^4))
-      if (j >= 2 && j < N - 2) {
-        const dPsiR_dx = (-psiR[j + 2] + 8.0 * psiR[j + 1] - 8.0 * psiR[j - 1] + psiR[j - 2]) / twelveDx;
-        const dPsiI_dx = (-psiI[j + 2] + 8.0 * psiI[j + 1] - 8.0 * psiI[j - 1] + psiI[j - 2]) / twelveDx;
+      {
+        const dPsiR_dx = (-(psiR[j + 2] ?? 0) + 8 * (psiR[j + 1] ?? 0) - 8 * (psiR[j - 1] ?? 0) + (psiR[j - 2] ?? 0)) / twelveDx;
+        const dPsiI_dx = (-(psiI[j + 2] ?? 0) + 8 * (psiI[j + 1] ?? 0) - 8 * (psiI[j - 1] ?? 0) + (psiI[j - 2] ?? 0)) / twelveDx;
 
         // <p> = ∫ (psiR * dPsiI/dx - psiI * dPsiR/dx) dx
         expP += (pr * dPsiI_dx - pi * dPsiR_dx) * DX;
@@ -429,11 +445,11 @@
       if (isBoundState) {
         state.reflection = 0.0;
         state.transmission = 0.0;
-        state.barrierProb = 1.0;
+        state.barrierProb = 0.0;
       } else {
-        state.reflection = reflSum / norm;
-        state.transmission = transSum / norm;
-        state.barrierProb = barSum / norm;
+        state.reflection = reflSum;
+        state.transmission = transSum;
+        state.barrierProb = barSum;
       }
 
       state.expectedX = expX / norm;
@@ -445,15 +461,15 @@
       state.deltaP = Math.sqrt(Math.max(0.0, varP));
 
       state.heisenbergProduct = state.deltaX * state.deltaP;
-      // Energia total média <E> = <T> + <V> = 0.5 * <p^2> + <V>
-      state.expectedE = (0.5 * expP2 + expPotential) / norm;
+      // Energia do mesmo Hamiltoniano discreto que o integrador usa.
+      state.expectedE = (expKinetic + expPotential) / norm;
     } else {
       state.reflection = 0.0;
       state.transmission = 0.0;
       state.barrierProb = 0.0;
     }
 
-    // Atualizar buffer histórico do detector T(t)
+    if (!record || isBoundState) return;
     state.detectorHistory[state.detectorHead] = state.transmission;
     state.detectorHead = (state.detectorHead + 1) % state.detectorHistory.length;
     if (state.detectorCount < state.detectorHistory.length) {
@@ -468,7 +484,7 @@
     if (statNorm) statNorm.textContent = state.norm.toFixed(6);
 
     if (statHeisenberg) {
-      statHeisenberg.textContent = `${state.heisenbergProduct.toFixed(3)} ℏ`;
+      statHeisenberg.textContent = state.norm > 1e-9 ? `${state.heisenbergProduct.toFixed(3)} ℏ` : '—';
       if (state.heisenbergProduct < 0.490) {
         statHeisenberg.classList.add('text-amber');
         statHeisenberg.classList.remove('text-bright');
@@ -484,16 +500,16 @@
 
     if (isBound) {
       const modeLabel = state.currentPreset === 'harmonic-oscillator' ? 'Oscilador Harmônico' : 'Poço Infinito';
-      if (hudValT) hudValT.textContent = '0.0%';
-      if (hudValR) hudValR.textContent = '100% Confinado';
+      if (hudValT) hudValT.textContent = '—';
+      if (hudValR) hudValR.textContent = '—';
 
-      if (metricTPct) metricTPct.textContent = '0.0%';
-      if (metricRPct) metricRPct.textContent = '100%';
-      if (metricTVal) metricTVal.textContent = '0.00000';
-      if (metricRVal) metricRVal.textContent = state.norm.toFixed(5);
+      if (metricTPct) metricTPct.textContent = '—';
+      if (metricRPct) metricRPct.textContent = '—';
+      if (metricTVal) metricTVal.textContent = '—';
+      if (metricRVal) metricRVal.textContent = '—';
 
       if (barT) barT.style.width = '0%';
-      if (barR) barR.style.width = '100%';
+      if (barR) barR.style.width = '0%';
 
       if (metricTPlusR) {
         metricTPlusR.textContent = `${state.norm.toFixed(5)} (${modeLabel})`;
@@ -520,29 +536,33 @@
       }
     }
 
-    // Observáveis de Ehrenfest
-    if (obsX) obsX.textContent = `${state.expectedX.toFixed(1)} u`;
-    if (obsP) obsP.textContent = `${state.expectedP.toFixed(1)} rad/u`;
-    if (obsDeltaX) obsDeltaX.textContent = `${state.deltaX.toFixed(2)} u`;
-    if (obsDeltaP) obsDeltaP.textContent = `${state.deltaP.toFixed(2)} rad/u`;
+    // Observáveis condicionados à norma remanescente.
+    const hasProbability = state.norm > 1e-9;
+    if (obsX) obsX.textContent = hasProbability ? `${state.expectedX.toFixed(1)} u` : '—';
+    if (obsP) obsP.textContent = hasProbability ? `${state.expectedP.toFixed(1)} ℏ/u` : '—';
+    if (obsDeltaX) obsDeltaX.textContent = hasProbability ? `${state.deltaX.toFixed(2)} u` : '—';
+    if (obsDeltaP) obsDeltaP.textContent = hasProbability ? `${state.deltaP.toFixed(2)} ℏ/u` : '—';
 
     if (heisenbergProduct) {
-      heisenbergProduct.textContent = state.heisenbergProduct.toFixed(3);
+      heisenbergProduct.textContent = hasProbability ? state.heisenbergProduct.toFixed(3) : '—';
     }
 
     if (heisenbergBadge) {
-      if (state.heisenbergProduct <= 0.550) {
-        heisenbergBadge.textContent = 'Mínima Incerteza';
+      if (!hasProbability) {
+        heisenbergBadge.textContent = '—';
+      } else if (state.heisenbergProduct <= 0.550 && state.heisenbergProduct >= 0.490) {
+        heisenbergBadge.textContent = 'Próximo de ℏ/2';
         heisenbergBadge.style.color = 'var(--energy-emerald)';
       } else {
-        heisenbergBadge.textContent = 'Dispersão de Onda';
+        heisenbergBadge.textContent = state.heisenbergProduct < 0.490 ? 'Limite da malha' : 'Acima de ℏ/2';
         heisenbergBadge.style.color = 'var(--text-dim)';
       }
     }
 
     // Indicador Flutuante de Energia Média <E>
+    if (energyLineHud) energyLineHud.hidden = !hasProbability;
     if (hudEnergyVal) {
-      hudEnergyVal.textContent = `${state.expectedE.toFixed(1)} u`;
+      hudEnergyVal.textContent = hasProbability ? `${state.expectedE.toFixed(2)} u` : '—';
     }
 
     // Posicionamento vertical dinâmico da tag de energia
@@ -938,6 +958,11 @@
      13. INTERAÇÃO DIRETA DE PINCEL DE POTENCIAL V(x)
      ========================================================================== */
   function applyBrushAt(canvasX) {
+    if (state.currentPreset === 'infinite-well') V.fill(0);
+    state.currentPreset = 'custom';
+    state.barrierXa = 0;
+    state.barrierXb = 0;
+    state.detectorCount = 0;
     const frac = canvasX / overlayCanvas.width;
     const centerNode = Math.floor(frac * (N - 1));
     const radiusNodes = Math.max(2, Math.floor((state.brushRadiusPx / overlayCanvas.width) * N));
@@ -1068,8 +1093,7 @@
         // Limpar potencial
         V.fill(0);
 
-        // Injetar barreira central finita calibrada (T ≈ 20%, R ≈ 80%)
-        // Barreira fina de 3 intervalos (a = 0.75 u, 4 nós) e altura V0 = 4.0 u > E0 (E0 ≈ 3.38 u)
+        // Barreira de quatro células, com altura acima da energia central do pacote.
         const ja = 298;
         const jb = 301;
         const V0 = 4.0;
@@ -1077,13 +1101,13 @@
           V[j] = V0;
         }
 
-        state.barrierWidthFrac = 0.005; // a ≈ 0.75 u (4 nós)
+        state.barrierWidthFrac = (jb - ja + 1) * DX / L;
         state.barrierHeight = 4.0;
         state.barrierXa = ja * DX;
         state.barrierXb = jb * DX;
 
         initializeGaussianPacket();
-        showToast('Preset 1 Carregado: Tunelamento Quântico Visível (T ≈ 20%, E < V₀)');
+        showToast('Preset 1 Carregado: Tunelamento em barreira única');
         break;
       }
 
@@ -1094,10 +1118,10 @@
         state.pmlActive = false; // Desativa PML para refletir 100% nas paredes da caixa
 
         V.fill(0);
-        const jLeft = Math.floor(0.20 * N);
-        const jRight = Math.floor(0.80 * N);
+        const jLeft = WELL_LEFT;
+        const jRight = WELL_RIGHT;
 
-        for (let j = 0; j < jLeft; j++) V[j] = 80.0;
+        for (let j = 0; j <= jLeft; j++) V[j] = 80.0; // Marcadores visuais da parede.
         for (let j = jRight; j < N; j++) V[j] = 80.0;
 
         // Iniciar com autoestado estacionário fundamental psi_1(x) = sqrt(2/w) * sin(pi * (x - x1) / w)
@@ -1107,7 +1131,7 @@
         psiR.fill(0);
         psiI.fill(0);
 
-        for (let j = jLeft; j <= jRight; j++) {
+        for (let j = jLeft + 1; j < jRight; j++) {
           const xRel = (j - jLeft) * DX;
           // Superposição de psi_1 e psi_2 coerente
           const psi1 = normFactor * Math.sin((Math.PI * xRel) / wellWidth);
@@ -1161,27 +1185,26 @@
          4. Tunelamento Ressonante em Dupla Barreira (Diodo Quântico RTD)
          -------------------------------------------------------------------- */
       case 'resonant-tunneling': {
-        state.k0 = 2.6;
-        state.sigmaFrac = 0.040;
-        state.x0Frac = 0.18;
+        state.k0 = 2.600;
+        state.sigmaFrac = 0.085;
+        state.x0Frac = 0.23;
         state.pmlActive = true;
 
         V.fill(0);
 
         // Dupla barreira fina (RTD) com poço quântico central ressonante
-        // Barreira 1: nós 288 a 291 (a = 0.75 u)
-        // Barreira 2: nós 308 a 311 (a = 0.75 u)
+        // Barreiras de três células. O pacote incide sobre uma ressonância da malha.
         // Poço central: nós 292 a 307 (largura w = 4.0 u)
-        const b1Start = 288;
+        const b1Start = 289;
         const b1End = 291;
         const b2Start = 308;
-        const b2End = 311;
+        const b2End = 310;
         const V0 = 4.2;
 
         for (let j = b1Start; j <= b1End; j++) V[j] = V0;
         for (let j = b2Start; j <= b2End; j++) V[j] = V0;
 
-        state.barrierWidthFrac = 0.005;
+        state.barrierWidthFrac = (b1End - b1Start + 1) * DX / L;
         state.barrierHeight = 4.2;
         state.barrierXa = b1Start * DX;
         state.barrierXb = b2End * DX;
@@ -1226,8 +1249,8 @@
   function syncSlidersWithState() {
     if (sliderK0) {
       sliderK0.value = state.k0;
-      if (valK0) valK0.textContent = `${state.k0.toFixed(1)} rad/u`;
-      if (valKineticEnergy) valKineticEnergy.textContent = `E₀ ≈ ${(0.5 * state.k0 * state.k0).toFixed(1)} u`;
+      if (valK0) valK0.textContent = `${state.k0.toFixed(3)} rad/u`;
+      if (valKineticEnergy) valKineticEnergy.textContent = `E₀ ≈ ${kineticEnergyAt(state.k0).toFixed(2)} u`;
     }
     if (sliderSigma) {
       sliderSigma.value = state.sigmaFrac;
@@ -1265,12 +1288,12 @@
         for (let s = 0; s < SUB_STEPS; s++) {
           stepCrankNicolson();
         }
-        computeObservables();
+        computeObservables(true);
         updateTelemetryUI();
         renderMainCanvas();
         renderOverlay();
         renderDetectorGraph();
-        showToast('Passo Único Executado (Δt)');
+        showToast('Avanço de 8 subpassos');
       });
     }
 
@@ -1295,8 +1318,12 @@
     // Zerar Potencial
     if (btnClearPotential) {
       btnClearPotential.addEventListener('click', () => {
+        state.currentPreset = 'custom';
+        state.barrierXa = 0;
+        state.barrierXb = 0;
+        state.detectorCount = 0;
         V.fill(0);
-        showToast('Potencial V(x) Zerado: Espaço Livre');
+        showToast('Potencial zerado');
       });
     }
 
@@ -1304,8 +1331,8 @@
     if (sliderK0) {
       sliderK0.addEventListener('input', (e) => {
         state.k0 = parseFloat(e.target.value);
-        if (valK0) valK0.textContent = `${state.k0.toFixed(1)} rad/u`;
-        if (valKineticEnergy) valKineticEnergy.textContent = `E₀ ≈ ${(0.5 * state.k0 * state.k0).toFixed(1)} u`;
+        if (valK0) valK0.textContent = `${state.k0.toFixed(3)} rad/u`;
+        if (valKineticEnergy) valKineticEnergy.textContent = `E₀ ≈ ${kineticEnergyAt(state.k0).toFixed(2)} u`;
       });
     }
 
@@ -1376,10 +1403,9 @@
       btnApplyBarrier.addEventListener('click', () => {
         state.currentPreset = 'tunneling';
         V.fill(0);
-        const halfWidthNodes = Math.max(1, Math.floor((state.barrierWidthFrac * 0.5) * N));
-        const centerNode = Math.floor(N * 0.5);
-        const ja = Math.max(1, centerNode - halfWidthNodes);
-        const jb = Math.min(N - 2, centerNode + halfWidthNodes);
+        const widthNodes = Math.max(1, Math.min(N - 2, Math.round(state.barrierWidthFrac * L / DX)));
+        const ja = Math.floor((N - widthNodes) / 2);
+        const jb = ja + widthNodes - 1;
         for (let j = ja; j <= jb; j++) {
           V[j] = state.barrierHeight;
         }
@@ -1400,7 +1426,7 @@
       togglePml.addEventListener('change', (e) => {
         state.pmlActive = e.target.checked;
         updateAbsorbingLayer();
-        showToast(state.pmlActive ? 'Camada Absorvedora PML Ativada' : 'PML Desativada (Fronteiras Refletoras)');
+        showToast(state.pmlActive ? 'Absorção de borda ativada' : 'Bordas refletoras ativadas');
       });
     }
 
@@ -1514,8 +1540,7 @@
         break;
       case 'KeyC':
         e.preventDefault();
-        V.fill(0);
-        showToast('Potencial V(x) Limpo (C)');
+        btnClearPotential?.click();
         break;
       case 'Digit1':
       case 'Numpad1':
@@ -1541,20 +1566,25 @@
   }
 
   function copyTelemetryToClipboard() {
-    const textData = `--- QUANTUMLAB 1D: TELEMETRIA FÍSICA ---
-Preset: ${state.currentPreset}
-Norma Total ∫|ψ|²dx: ${state.norm.toFixed(6)}
-Transmissão (T): ${(state.transmission * 100).toFixed(2)}% (${state.transmission.toFixed(5)})
-Reflexão (R): ${(state.reflection * 100).toFixed(2)}% (${state.reflection.toFixed(5)})
-Probabilidade na Barreira: ${(state.barrierProb * 100).toFixed(2)}%
-Conservação (T + R + Pbar): ${(state.transmission + state.reflection + state.barrierProb).toFixed(6)}
-Posição Média <x>: ${state.expectedX.toFixed(2)} u
-Momento Linear Médio <p>: ${state.expectedP.toFixed(2)} rad/u
-Incerteza Espacial Δx: ${state.deltaX.toFixed(3)} u
-Incerteza Momento Δp: ${state.deltaP.toFixed(3)} rad/u
-Produto de Heisenberg Δx·Δp: ${state.heisenbergProduct.toFixed(3)} ℏ (>= 0.500)
-Energia Média <E>: ${state.expectedE.toFixed(1)} u
-Nós da Malha N: ${N} | dx: ${DX} | dt: ${DT_SUB}`;
+    const bound = ['harmonic-oscillator', 'infinite-well'].includes(state.currentPreset);
+    const lines = [
+      'QuantumLab 1D',
+      `Cenário: ${state.currentPreset}`,
+      `Norma ∫|ψ|² dx: ${state.norm.toFixed(8)}`
+    ];
+    if (!bound) {
+      lines.push(`Probabilidade à esquerda: ${state.reflection.toFixed(6)}`);
+      lines.push(`Probabilidade na região central: ${state.barrierProb.toFixed(6)}`);
+      lines.push(`Probabilidade à direita: ${state.transmission.toFixed(6)}`);
+    }
+    if (state.norm > 1e-9) {
+      lines.push(`Posição média: ${state.expectedX.toFixed(3)} u`);
+      lines.push(`Momento médio: ${state.expectedP.toFixed(3)} ℏ/u`);
+      lines.push(`Δx·Δp: ${state.heisenbergProduct.toFixed(4)} ℏ`);
+      lines.push(`Energia média: ${state.expectedE.toFixed(4)} u`);
+    }
+    lines.push(`Malha: N = ${N}, Δx = ${DX}, Δt = ${DT_SUB}`);
+    const textData = lines.join('\n');
 
     navigator.clipboard.writeText(textData)
       .then(() => showToast('Dados Quânticos Copiados para a Área de Transferência!'))
@@ -1613,7 +1643,7 @@ Nós da Malha N: ${N} | dx: ${DX} | dt: ${DT_SUB}`;
     }
 
     // Observáveis e Telemetria a cada frame
-    computeObservables();
+    computeObservables(state.isRunning);
     updateTelemetryUI();
 
     // Renderização visual dos elementos gráficos

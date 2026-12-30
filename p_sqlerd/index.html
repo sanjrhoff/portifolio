@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SQL-to-ERD Schema Analyzer | Sandro Engenharia</title>
+  <title>SQL-to-ERD | Sandro Hoffmann</title>
   <meta name="description" content="Visualizador e analisador interativo de esquemas de banco de dados SQL DDL para diagramas entidade-relacionamento (ERD) vetoriais com parsing nativo em JavaScript puro.">
   
   <!-- Fontes Tipográficas: Inter & JetBrains Mono -->
@@ -15,22 +15,19 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body class="sqlerd-body">
   <!-- Barra de Navegação Superior / Header da IDE -->
   <header class="app-header">
     <div class="header-brand">
       <a href="../index.html" class="back-link" title="Voltar ao Portfólio Principal" aria-label="Voltar ao Portfólio">
-        <i class="fas fa-arrow-left"></i>
+        <span aria-hidden="true">←</span>
       </a>
       <div class="brand-title-wrap">
-        <div class="brand-icon">
-          <i class="fas fa-project-diagram"></i>
-        </div>
         <div class="brand-text">
-          <h1>SQL-to-ERD <span class="tag-version">v2.4 AST</span></h1>
-          <p class="brand-subtitle">Schema Analyzer & Relational Graph Visualizer</p>
+          <h1>SQL-to-ERD</h1>
+          <p class="brand-subtitle">Do esquema SQL ao diagrama</p>
         </div>
       </div>
     </div>
@@ -59,7 +56,7 @@
       <div class="dropdown-container">
         <button class="btn btn-secondary dropdown-toggle" id="btn-presets-toggle" aria-haspopup="true" aria-expanded="false">
           <i class="fas fa-layer-group text-cyan"></i>
-          <span>Exemplos Prontos</span>
+          <span>Exemplos</span>
           <i class="fas fa-chevron-down arrow-icon"></i>
         </button>
         <div class="dropdown-menu" id="presets-dropdown-menu">
@@ -169,7 +166,7 @@
       <div class="code-editor-wrapper">
         <div class="line-numbers" id="line-numbers" aria-hidden="true">1</div>
         <textarea 
-          id="sql-textarea" 
+          id="sql-textarea" aria-label="Esquema SQL"
           class="sql-code-input" 
           placeholder="Cole ou digite instruções CREATE TABLE com chaves primárias e estrangeiras aqui...&#10;&#10;Exemplo:&#10;CREATE TABLE users (&#10;  id BIGINT PRIMARY KEY,&#10;  email VARCHAR(255) NOT NULL&#10;);&#10;&#10;CREATE TABLE orders (&#10;  id BIGINT PRIMARY KEY,&#10;  user_id BIGINT REFERENCES users(id)&#10;);" 
           spellcheck="false" 
@@ -241,7 +238,7 @@
         <div class="empty-state-card">
           <i class="fas fa-bezier-curve empty-icon"></i>
           <h3>Nenhuma tabela no diagrama</h3>
-          <p>Digite ou cole instruções <code>CREATE TABLE</code> no editor lateral ou escolha um dos <strong>Exemplos Prontos</strong> no menu superior.</p>
+          <p>Digite ou cole instruções <code>CREATE TABLE</code> no editor lateral ou escolha um dos <strong>Exemplos</strong> no menu superior.</p>
           <button class="btn btn-secondary" id="btn-load-quick-preset">
             <i class="fas fa-magic text-cyan"></i> Carregar E-Commerce Preset
           </button>
