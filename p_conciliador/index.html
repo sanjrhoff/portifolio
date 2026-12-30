@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Estudo de caso e demo do Conciliador de Contagem de Sandro Hoffmann. Confira divergências de estoque e exporte a contagem.">
+  <meta name="theme-color" content="#f7f8fa">
+  <title>Conciliador de Contagem | Sandro Hoffmann</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./core.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#mesa">Pular para a mesa de conciliação</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html" class="wordmark">sandro<span>.dev</span></a>
+      <nav aria-label="Página">
+        <a href="#caso">Estudo de caso</a>
+        <a href="../index.html#destaques">Portfólio <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="container intro" aria-labelledby="page-title">
+      <h1 id="page-title">Conciliador de Contagem</h1>
+      <p>Compare o que foi bipado no estoque com o catálogo da filial. Revise as divergências e gere o TXT com os códigos corretos.</p>
+    </section>
+
+    <section class="container" aria-labelledby="mesa">
+      <div class="workbench">
+        <div class="desk-header">
+          <div>
+            <h2 id="mesa" tabindex="-1">Mesa de conciliação</h2>
+            <p id="batch-label">Filial Centro · Exemplo fictício</p>
+          </div>
+          <button type="button" class="button" id="load-example">Carregar exemplo</button>
+        </div>
+        <noscript><p class="system-message">Ative o JavaScript para revisar a contagem e baixar o TXT.</p></noscript>
+
+        <details class="import-box" id="import-box">
+          <summary>Importar arquivos</summary>
+          <form id="import-form">
+            <p>Os arquivos são processados neste navegador. Use arquivos de até 256 KB e 500 linhas de dados.</p>
+            <div class="import-fields">
+              <div>
+                <label for="catalog-file">Catálogo</label>
+                <input type="file" name="catalog" id="catalog-file" accept=".csv,.txt" required aria-describedby="catalog-format">
+                <small id="catalog-format">Cabeçalho <code>LOJA;CODIGO;BARRAS;REFERENCIA;PRODUTO</code>. Inclua produtos da filial <code>CENTRO</code>.</small>
+              </div>
+              <div>
+                <label for="count-file">Contagem bipada</label>
+                <input type="file" name="count" id="count-file" accept=".csv,.txt" required aria-describedby="count-format">
+                <small id="count-format">Uma linha por leitura no formato <code>CODIGO;QUANTIDADE</code>.</small>
+              </div>
+            </div>
+            <p class="form-error" id="import-error" role="alert" tabindex="-1" hidden></p>
+            <div class="form-actions">
+              <button type="submit" class="button button-primary">Conciliar lote</button>
+              <button type="button" class="link-button" id="sample-catalog">Baixar catálogo de exemplo</button>
+              <button type="button" class="link-button" id="sample-count">Baixar contagem de exemplo</button>
+            </div>
+          </form>
+        </details>
+
+        <dl class="summary" aria-label="Resumo do lote">
+          <div><dt>Linhas lidas</dt><dd id="total">—</dd></div>
+          <div><dt>Pendentes</dt><dd id="pending">—</dd></div>
+          <div><dt>Prontas para o TXT</dt><dd id="ready">—</dd></div>
+          <div><dt>Excluídas</dt><dd id="excluded">—</dd></div>
+        </dl>
+
+        <div class="review-layout">
+          <section class="queue" aria-labelledby="queue-title">
+            <h3 id="queue-title">Contagem importada</h3>
+            <div class="queue-filters" role="group" aria-label="Filtrar linhas da contagem">
+              <button type="button" data-mode="all" aria-pressed="true">Todas</button>
+              <button type="button" data-mode="pending" aria-pressed="false">Pendentes</button>
+              <button type="button" data-mode="reviewed" aria-pressed="false">Revisadas</button>
+            </div>
+            <p class="empty-note" id="empty-queue" hidden></p>
+            <ol id="queue-list" class="queue-list"></ol>
+          </section>
+
+          <section class="review" aria-labelledby="review-title">
+            <a class="mobile-queue-link" href="#queue-title">↑ Voltar à contagem</a>
+            <div class="review-header">
+              <div>
+                <h3 id="review-title" tabindex="-1">Revisão da linha</h3>
+                <p id="line-meta" class="line-meta"></p>
+              </div>
+              <span class="line-status" id="line-status"></span>
+            </div>
+            <p class="line-reason" id="line-reason"></p>
+            <div id="candidate-panel" hidden>
+              <h4>Produtos encontrados</h4>
+              <ul class="candidate-list" id="candidate-list"></ul>
+            </div>
+
+            <form class="decision-form" id="decision-form" hidden>
+              <div>
+                <label for="product-choice">Código para a filial Centro</label>
+                <select id="product-choice" required></select>
+              </div>
+              <button type="submit" class="button button-primary">Confirmar produto</button>
+            </form>
+
+            <details class="exclude-box" id="exclude-box" hidden>
+              <summary>Deixar fora do TXT</summary>
+              <form id="exclude-form">
+                <label for="exclusion-note">Motivo da exclusão</label>
+                <input type="text" id="exclusion-note" required maxlength="180" autocomplete="off">
+                <button type="submit" class="button">Excluir linha do TXT</button>
+              </form>
+            </details>
+            <p class="form-error" id="decision-error" role="alert" tabindex="-1" hidden></p>
+            <button type="button" class="link-button" id="undo" hidden>Desfazer decisão</button>
+            <p class="system-message" id="feedback" aria-live="polite"></p>
+          </section>
+        </div>
+
+        <div class="export-bar">
+          <div>
+            <h3>Arquivo de saída</h3>
+            <p id="export-note"></p>
+          </div>
+          <button type="button" class="button button-primary" id="export" disabled aria-describedby="export-note">Baixar TXT</button>
+        </div>
+
+        <details class="audit-box" id="audit-box">
+          <summary>Histórico do lote <span id="audit-count"></span></summary>
+          <ol id="audit-list"></ol>
+        </details>
+      </div>
+    </section>
+
+    <section class="container case-notes section" id="caso" aria-labelledby="case-title">
+      <h2 id="case-title">Estudo de caso</h2>
+      <dl>
+        <div>
+          <dt>Problema</dt>
+          <dd>Na contagem física, um código pode identificar produtos diferentes em duas filiais. O arquivo de saída precisa ter o código válido para a filial que fez a contagem.</dd>
+        </div>
+        <div>
+          <dt>Decisão</dt>
+          <dd>O sistema confirma os vínculos inequívocos e encaminha as divergências para revisão. Cada escolha manual ou exclusão fica no histórico, com a possibilidade de desfazer.</dd>
+        </div>
+        <div>
+          <dt>Implementação</dt>
+          <dd>O sistema de origem usa Python, Flask e SQLite para conciliar lotes, guardar decisões e gerar arquivos de conferência. A demo em JavaScript reproduz algumas dessas regras, com um lote fictício que pode ser testado no navegador.</dd>
+        </div>
+      </dl>
+      <a class="text-action" href="#mesa">Voltar à mesa <span aria-hidden="true">↑</span></a>
+    </section>
+  </main>
+
+  <footer class="container site-footer">
+    <a href="../index.html" class="wordmark">Sandro Hoffmann</a>
+    <a href="https://github.com/sanjrhoff/portifolio/tree/main/p_conciliador" class="text-action">Código da demo <span aria-hidden="true">↗</span></a>
+  </footer>
+
+  <dialog id="replace-dialog" aria-labelledby="replace-title">
+    <form method="dialog">
+      <h2 id="replace-title">Substituir o lote?</h2>
+      <p>As decisões e o histórico deste lote serão apagados.</p>
+      <div class="form-actions">
+        <button class="button" value="cancel" autofocus>Manter lote</button>
+        <button class="button button-primary" value="replace">Substituir lote</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="queue-row">
+    <li>
+      <button type="button" class="queue-row" aria-controls="review-title">
+        <span class="queue-main"><strong></strong><small></small></span>
+        <span class="line-status"></span>
+      </button>
+    </li>
+  </template>
+</body>
+</html>

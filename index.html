@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Portfólio de Sandro Hoffmann, desenvolvedor front-end e estudante de Sistemas para Internet no IFES. Projetos em JavaScript com demonstrações e código-fonte.">
+  <meta name="description" content="Portfólio de Sandro Hoffmann, desenvolvedor front-end e bacharel em Física pela UFES. Projetos de automação, visualização de dados e simulações interativas.">
   <meta name="theme-color" content="#f7f8fa">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Sandro Hoffmann | Desenvolvedor front-end">
   <meta property="og:description" content="Projetos de desenvolvimento front-end com demonstrações interativas e código-fonte.">
   <meta property="og:url" content="https://sanjrhoff.github.io/portifolio/">
-  <meta property="og:image" content="https://sanjrhoff.github.io/portifolio/assets/sql-to-erd.webp">
-  <meta property="og:image:alt" content="Editor SQL e diagrama de relações entre tabelas no projeto SQL-to-ERD">
+  <meta property="og:image" content="https://sanjrhoff.github.io/portifolio/assets/conciliador.webp">
+  <meta property="og:image:alt" content="Mesa de conciliação de estoque com um código ambíguo em revisão">
   <link rel="canonical" href="https://sanjrhoff.github.io/portifolio/">
   <title>Sandro Hoffmann | Desenvolvedor front-end</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=14">
+  <link rel="stylesheet" href="./styles.css?v=15">
   <script src="./script.js?v=12" defer></script>
 </head>
 <body>
@@ -38,7 +38,7 @@
       <div class="hero-details">
         <div>
           <p class="hero-role">Desenvolvedor front-end</p>
-          <p class="hero-lede">Desenvolvo aplicações em JavaScript, de diagramas de banco de dados a simulações de física no navegador.</p>
+          <p class="hero-lede">Desenvolvo aplicações web para automatizar rotinas, visualizar dados e explorar fenômenos físicos.</p>
         </div>
         <div class="hero-actions">
           <a class="button button-primary" href="#destaques">Ver projetos <span aria-hidden="true">↓</span></a>
@@ -54,23 +54,38 @@
           <a href="#laboratorio" class="text-action">Todos os projetos <span aria-hidden="true">↓</span></a>
         </div>
 
-        <article class="case case-lead" aria-labelledby="erd-title">
-          <img class="case-image" src="./assets/sql-to-erd.webp" width="1440" height="905" alt="Editor SQL ao lado de um diagrama com seis tabelas ligadas por chaves estrangeiras" fetchpriority="high">
+        <article class="case case-lead" aria-labelledby="count-case-title">
+          <img class="case-image" src="./assets/conciliador.webp" width="1200" height="783" alt="Mesa de conciliação com duas opções de produto para o mesmo código bipado" fetchpriority="high">
           <div class="case-copy">
-            <h3 id="erd-title">SQL-to-ERD</h3>
-            <p class="case-summary">Transforma um esquema SQL em um diagrama de tabelas que você pode reorganizar e exportar.</p>
+            <h3 id="count-case-title">Conciliador de Contagem</h3>
+            <p class="case-summary">Confere o estoque bipado com o catálogo da filial e encaminha as divergências para revisão.</p>
             <dl class="case-detail">
               <dt>Implementação</dt>
-              <dd>Escrevi o analisador de tabelas e chaves estrangeiras em JavaScript. Desenhei as conexões em SVG para que acompanhem as tabelas ao arrastar.</dd>
+              <dd>Modelei a conciliação, as decisões manuais e a geração do TXT. Na demo, você pode resolver um lote fictício, consultar o histórico e conferir o arquivo de saída.</dd>
             </dl>
             <div class="case-actions">
-              <a class="button button-primary" href="./p_sqlerd/index.html">Testar SQL-to-ERD <span aria-hidden="true">↗</span></a>
-              <a class="text-action" href="https://github.com/sanjrhoff/portifolio/tree/main/p_sqlerd" aria-label="Ver código do SQL-to-ERD">Ver código <span aria-hidden="true">↗</span></a>
+              <a class="button button-primary" href="./p_conciliador/index.html">Testar Conciliador <span aria-hidden="true">↗</span></a>
+              <a class="text-action" href="./p_conciliador/index.html#caso">Ver estudo de caso</a>
             </div>
           </div>
         </article>
 
         <div class="case-grid">
+          <article class="case" aria-labelledby="erd-title">
+            <img class="case-image" src="./assets/sql-to-erd.webp" width="1440" height="905" alt="Editor SQL ao lado de um diagrama com seis tabelas ligadas por chaves estrangeiras" loading="lazy">
+            <div class="case-copy">
+              <h3 id="erd-title">SQL-to-ERD</h3>
+              <p class="case-summary">Transforma um esquema SQL em um diagrama de tabelas que você pode reorganizar e exportar.</p>
+              <dl class="case-detail">
+                <dt>Implementação</dt>
+                <dd>Escrevi o analisador de tabelas e chaves estrangeiras em JavaScript. Desenhei as conexões em SVG para que acompanhem as tabelas ao arrastar.</dd>
+              </dl>
+              <div class="case-actions">
+                <a class="button" href="./p_sqlerd/index.html">Testar SQL-to-ERD <span aria-hidden="true">↗</span></a>
+                <a class="text-action" href="https://github.com/sanjrhoff/portifolio/tree/main/p_sqlerd" aria-label="Ver código do SQL-to-ERD">Ver código <span aria-hidden="true">↗</span></a>
+              </div>
+            </div>
+          </article>
           <article class="case" aria-labelledby="waves-title">
             <img class="case-image" src="./assets/waves.webp" width="858" height="528" alt="Frentes de onda atravessando duas fendas e formando franjas de interferência" loading="lazy">
             <div class="case-copy">
@@ -86,22 +101,6 @@
               </div>
             </div>
           </article>
-
-          <article class="case" aria-labelledby="pomodoro-title">
-            <img class="case-image" src="./assets/pomodoro.webp" width="864" height="516" alt="Temporizador de foco com duração configurável e contagem das sessões concluídas" loading="lazy">
-            <div class="case-copy">
-              <h3 id="pomodoro-title">Pomodoro</h3>
-              <p class="case-summary">Temporizador configurável que alterna sessões de foco e intervalos.</p>
-              <dl class="case-detail">
-                <dt>Implementação</dt>
-                <dd>Usei a API Document Picture-in-Picture para mover a interface para uma janela flutuante e preservar o estado do cronômetro ao voltar para a aba.</dd>
-              </dl>
-              <div class="case-actions">
-                <a class="button" href="./p_pomodoro/index.html">Testar Pomodoro <span aria-hidden="true">↗</span></a>
-                <a class="text-action" href="https://github.com/sanjrhoff/portifolio/tree/main/p_pomodoro" aria-label="Ver código do Pomodoro">Ver código <span aria-hidden="true">↗</span></a>
-              </div>
-            </div>
-          </article>
         </div>
       </div>
     </section>
@@ -110,7 +109,7 @@
       <div class="section-heading">
         <div>
           <h2 id="projects-title">Todos os projetos</h2>
-          <p class="result-count" id="result-count" role="status">16 projetos</p>
+          <p class="result-count" id="result-count" role="status">17 projetos</p>
         </div>
         <div class="filter-control" hidden>
           <label for="project-filter">Categoria</label>
@@ -124,6 +123,17 @@
         </div>
       </div>
       <div class="projects" id="project-list">
+        <article class="project" data-category="Dados e segurança">
+          <p class="project-subject">Automação de estoque</p>
+          <div class="project-copy">
+            <h3>Conciliador de Contagem</h3>
+            <p>Revise uma contagem fictícia, resolva divergências do catálogo e baixe o TXT conciliado.</p>
+          </div>
+          <div class="project-actions">
+            <a href="./p_conciliador/index.html" class="text-action">Abrir demo <span aria-hidden="true">↗</span></a>
+            <button type="button" class="preview-trigger-btn" data-app-url="./p_conciliador/index.html" data-app-title="Conciliador de Contagem" hidden>Prévia</button>
+          </div>
+        </article>
         <article class="project" data-category="Dados e segurança">
           <p class="project-subject">Bancos de dados</p>
           <div class="project-copy">
@@ -308,7 +318,7 @@
       <div class="container about">
         <h2 id="about-title">Sobre mim</h2>
         <div class="about-copy">
-          <p>Curso Sistemas para Internet no Instituto Federal do Espírito Santo (IFES). Meus projetos exploram o que dá para construir com JavaScript e as APIs do navegador, como ler um esquema SQL ou visualizar a evolução de uma onda.</p>
+          <p>Sou bacharel em Física pela Universidade Federal do Espírito Santo (UFES) e curso Sistemas para Internet no IFES. Desenvolvo ferramentas de automação e aplicações interativas, como o Conciliador de Contagem e o WaveLab.</p>
           <p>Estou buscando oportunidades em desenvolvimento front-end. Se quiser conversar sobre uma vaga ou sobre algum projeto, me encontre no LinkedIn.</p>
           <div class="about-actions">
             <a class="button button-primary" href="https://www.linkedin.com/in/sanjrhoff/">Conversar no LinkedIn <span aria-hidden="true">↗</span></a>
@@ -333,7 +343,7 @@
         <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
       </div>
     </div>
-    <iframe id="preview-iframe" title="Prévia do projeto" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+    <iframe id="preview-iframe" title="Prévia do projeto" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"></iframe>
   </dialog>
 </body>
 </html>
