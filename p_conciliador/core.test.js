@@ -44,33 +44,69 @@ test('apenas uma escolha local resolve uma pendência e desfazer restaura o resu
   assert.equal(engine.statusOf(lines[2]), 'ambiguous');
 });
 
-test('o kit da filial Norte pode ser identificado e conciliado pelo código equivalente do Centro', () => {
-  const { products, lines: [line] } = engine.createBatch(base, '7890000200053;3');
-  const target = products.find(product => product.code === '4137');
+test('um produto só passa a ter código local depois de solicitar e confirmar seu cadastro', () => {
+  const lot = engine.createBatch(base, '7890000200053;3');
+  const [line] = lot.lines;
+  const unrelated = lot.products[0];
   assert.equal(engine.requiresIdentification(line), true);
-  assert.throws(() => engine.confirm(line, target), /Identifique o produto/);
-  assert.throws(() => engine.identify(line, target.id), /encontrados em outra filial/);
+  assert.throws(() => engine.confirm(line, unrelated), /Identifique o produto/);
+  assert.throws(() => engine.identify(line, unrelated.id), /encontrados em outra filial/);
+  assert.throws(() => engine.requestRegistration(lot, 1), /Escolha o produto/);
 
   const identified = engine.identify(line, 'NORTE/5270');
+  const review = { ...lot, lines: [identified] };
   assert.equal(engine.statusOf(identified), 'identified');
-  assert.equal(engine.isPending(identified), true);
-  assert.equal(engine.productOf(identified), null);
+  assert.deepEqual(review.registrations, []);
+  assert.deepEqual(engine.localEquivalents(review.products, identified.identification), []);
+  assert.throws(() => engine.confirm(identified, unrelated), /corresponda/);
   assert.throws(() => engine.exportTxt([identified]), /pendências/);
-
-  assert.deepEqual(engine.localEquivalents(products, identified.identification), [target]);
-  const confirmed = engine.confirm(identified, target);
-  assert.equal(engine.exportTxt([confirmed]), '00004137;3\r\n');
-  assert.deepEqual(engine.undo(confirmed), identified);
   assert.deepEqual(engine.undo(identified), line);
+
+  const requested = engine.requestRegistration(review, 1);
+  assert.equal(engine.statusOf(requested.lines[0]), 'registration');
+  assert.deepEqual(requested.registrations, [{ source: identified.identification, product: null }]);
+  assert.equal(requested.products, lot.products);
+  assert.throws(() => engine.exportTxt(requested.lines), /pendências/);
+  assert.throws(() => engine.completeRegistration(requested, 'NORTE/5270', '46x0'), /1 a 8 dígitos/);
+  assert.throws(() => engine.completeRegistration(requested, 'NORTE/5270', '00004101'), /já está em uso/);
+  assert.equal(requested.registrations[0].product, null);
+
+  const completed = engine.completeRegistration(requested, 'NORTE/5270', '4600');
+  const local = completed.products.at(-1);
+  assert.equal(local.store, 'CENTRO');
+  assert.equal(local.code, '4600');
+  assert.equal(local.barcode, '7890000200053');
+  assert.equal(local.reference, 'KIT-AM');
+  assert.equal(completed.registrations[0].product, local);
+  assert.equal(engine.statusOf(completed.lines[0]), 'manual');
+  assert.equal(engine.exportTxt(completed.lines), '00004600;3\r\n');
+  assert.deepEqual(engine.undo(completed.lines[0]), identified);
+  assert.deepEqual(engine.localEquivalents(completed.products, identified.identification), [local]);
 });
 
-test('a identificação fica pendente quando o catálogo local contém apenas códigos sem equivalência', () => {
-  const catalog = base.replace('CENTRO;4137;7890000100037;KIT-AM;Kit de marcadores âmbar\r\n', '');
-  const { products, lines: [line] } = engine.createBatch(catalog, '7890000200053;3');
-  const identified = engine.identify(line, 'NORTE/5270');
-  assert.deepEqual(engine.localEquivalents(products, identified.identification), []);
-  assert.throws(() => engine.exportTxt([identified]), /pendências/);
-  const excluded = engine.exclude(identified, 'Sem código local');
+test('leituras repetidas compartilham o cadastro e desfazer a última inclusão limpa a fila', () => {
+  const lot = engine.createBatch(base, '7890000200053;3\n5270;2');
+  const review = { ...lot, lines: lot.lines.map(line => engine.identify(line, 'NORTE/5270')) };
+  const requested = engine.requestRegistration(engine.requestRegistration(review, 1), 2);
+  assert.equal(requested.registrations.length, 1);
+  assert.deepEqual(requested.lines.map(engine.statusOf), ['registration', 'registration']);
+  const partiallyCancelled = engine.cancelRegistration(requested, 1);
+  assert.equal(partiallyCancelled.registrations.length, 1);
+  assert.deepEqual(engine.cancelRegistration(partiallyCancelled, 2), review);
+
+  const completed = engine.completeRegistration(requested, 'NORTE/5270', '4599');
+  assert.equal(engine.exportTxt(completed.lines), '00004599;3\r\n00004599;2\r\n');
+});
+
+test('um equivalente no catálogo importado pode ser confirmado sem criar novo cadastro', () => {
+  const catalog = base + 'CENTRO;4137;7890000100037;KIT-AM;Kit de marcadores âmbar\n';
+  const lot = engine.createBatch(catalog, '7890000200053;3');
+  const identified = engine.identify(lot.lines[0], 'NORTE/5270');
+  const [target] = engine.localEquivalents(lot.products, identified.identification);
+  assert.equal(target.code, '4137');
+  assert.throws(() => engine.requestRegistration({ ...lot, lines: [identified] }, 1), /já tem código/);
+  assert.equal(engine.exportTxt([engine.confirm(identified, target)]), '00004137;3\r\n');
+  const excluded = engine.exclude(identified, 'Cadastro será conferido depois');
   assert.equal(engine.statusOf(excluded), 'excluded');
   assert.deepEqual(engine.undo(excluded), identified);
 });

@@ -14,7 +14,6 @@ const conciliacao = (() => {
       'CENTRO;4121;7890000100015;ORG-AZ;Organizador azul',
       'CENTRO;4122;7890000100015;ORG-CZ;Organizador cinza',
       'CENTRO;4130;7890000100030;PAS-VD;Pasta verde',
-      'CENTRO;4137;7890000100037;KIT-AM;Kit de marcadores âmbar',
       'NORTE;5270;7890000200053;KIT-AM;Kit de marcadores âmbar',
     ].join('\r\n') + '\r\n',
     count: [
@@ -140,20 +139,22 @@ const conciliacao = (() => {
     }
 
     const matches = sameProducts(elsewhere([...internal, ...barcode, ...reference]));
-    if (matches.length) return result('elsewhere', 'O código aparece em outra filial. Identifique o produto para localizar o código da filial Centro.', matches);
+    if (matches.length) return result('elsewhere', 'O código aparece em outra filial. Escolha o produto que foi bipado.', matches);
     return result('missing', 'O código não aparece no catálogo importado.');
   }
 
   function createBatch(catalogText, countText) {
     const products = parseCatalog(catalogText);
     const lines = parseCount(countText).map(line => ({
-      ...line, original: reconcileLine(line, products), identification: null, decision: null,
+      ...line, original: reconcileLine(line, products), identification: null, registrationId: null, decision: null,
     }));
-    return { products, lines };
+    return { products, lines, registrations: [] };
   }
 
   function statusOf(line) {
-    return line.decision?.status ?? (line.identification ? 'identified' : line.original.status);
+    if (line.decision) return line.decision.status;
+    if (line.registrationId) return 'registration';
+    return line.identification ? 'identified' : line.original.status;
   }
 
   function productOf(line) {
@@ -161,7 +162,7 @@ const conciliacao = (() => {
   }
 
   function isPending(line) {
-    return ['ambiguous', 'elsewhere', 'missing', 'identified'].includes(statusOf(line));
+    return ['ambiguous', 'elsewhere', 'missing', 'identified', 'registration'].includes(statusOf(line));
   }
 
   function requiresIdentification(line) {
@@ -178,16 +179,76 @@ const conciliacao = (() => {
   }
 
   function localEquivalents(products, identified) {
-    if (!identified.reference) return [];
     const reference = key(identified.reference);
+    const barcode = key(identified.barcode);
     const name = identified.name.toUpperCase().replace(/\s+/g, ' ');
-    return products.filter(product => product.store === STORE && key(product.reference) === reference &&
-      product.name.toUpperCase().replace(/\s+/g, ' ') === name);
+    return products.filter(product => product.store === STORE && (product.sourceId === identified.id ||
+      (product.name.toUpperCase().replace(/\s+/g, ' ') === name &&
+        ((reference && key(product.reference) === reference) || (barcode && key(product.barcode) === barcode)))));
+  }
+
+  function requestRegistration(batch, lineNumber) {
+    const line = batch.lines.find(item => item.number === lineNumber);
+    const source = line?.identification;
+    if (!source || statusOf(line) !== 'identified') {
+      throw new Error('Escolha o produto de outra filial para solicitar o cadastro.');
+    }
+    if (localEquivalents(batch.products, source).length) {
+      throw new Error('O produto já tem código no Centro. Confira o código na revisão da linha.');
+    }
+
+    const exists = batch.registrations.some(item => item.source.id === source.id);
+    return {
+      ...batch,
+      registrations: exists ? batch.registrations : [...batch.registrations, { source, product: null }],
+      lines: batch.lines.map(item => item === line ? { ...item, registrationId: source.id } : item),
+    };
+  }
+
+  function completeRegistration(batch, sourceId, code) {
+    const registration = batch.registrations.find(item => item.source.id === sourceId);
+    const localCode = code.trim();
+    if (!registration || registration.product) throw new Error('Escolha um cadastro pendente.');
+    if (localEquivalents(batch.products, registration.source).length) {
+      throw new Error('O produto já tem código no Centro. Desfaça a inclusão e confira o código na revisão.');
+    }
+    if (!/^\d{1,8}$/.test(localCode)) throw new Error('Informe o código do Centro com 1 a 8 dígitos.');
+    const id = STORE + '/' + key(localCode);
+    if (batch.products.some(product => product.id === id)) {
+      throw new Error('Esse código já está em uso no Centro. Confira o código atribuído ao produto.');
+    }
+
+    const { barcode, reference, name } = registration.source;
+    const product = { id, store: STORE, code: localCode, barcode, reference, name, sourceId };
+    return {
+      products: [...batch.products, product],
+      registrations: batch.registrations.map(item => item === registration ? { ...item, product } : item),
+      lines: batch.lines.map(line => line.registrationId === sourceId
+        ? { ...line, decision: { status: 'manual', product } }
+        : line),
+    };
+  }
+
+  function cancelRegistration(batch, lineNumber) {
+    const line = batch.lines.find(item => item.number === lineNumber);
+    if (!line || statusOf(line) !== 'registration') throw new Error('Escolha uma linha com cadastro pendente.');
+    const lines = batch.lines.map(item => item === line ? { ...item, registrationId: null } : item);
+    const stillNeeded = lines.some(item => item.registrationId === line.registrationId);
+    const registrations = stillNeeded
+      ? batch.registrations
+      : batch.registrations.filter(item => item.source.id !== line.registrationId);
+    return { ...batch, lines, registrations };
   }
 
   function confirm(line, product) {
     if (!isPending(line) || product?.store !== STORE) {
       throw new Error('Selecione um produto da filial Centro para resolver esta pendência.');
+    }
+    if (line.registrationId) {
+      throw new Error('Informe o código atribuído no painel de cadastros.');
+    }
+    if (line.identification && !localEquivalents([product], line.identification).length) {
+      throw new Error('Escolha um código do Centro que corresponda ao produto identificado.');
     }
     if (requiresIdentification(line)) {
       throw new Error('Identifique o produto de outra filial antes de confirmar o código do Centro.');
@@ -197,6 +258,7 @@ const conciliacao = (() => {
 
   function exclude(line, reason) {
     const note = reason.trim();
+    if (statusOf(line) === 'registration') throw new Error('Desfaça a inclusão antes de excluir a linha.');
     if (!isPending(line) || !note || note.length > 180) {
       throw new Error('Informe o motivo para tirar a linha do TXT, em até 180 caracteres.');
     }
@@ -204,7 +266,10 @@ const conciliacao = (() => {
   }
 
   function undo(line) {
-    return line.decision ? { ...line, decision: null } : { ...line, identification: null };
+    if (line.registrationId && !line.decision) throw new Error('Desfaça a inclusão no catálogo primeiro.');
+    return line.decision
+      ? { ...line, decision: null, registrationId: null }
+      : { ...line, identification: null };
   }
 
   function summary(lines) {
@@ -223,7 +288,11 @@ const conciliacao = (() => {
     }).join('');
   }
 
-  return { STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf, isPending, requiresIdentification, identify, localEquivalents, confirm, exclude, undo, summary, exportTxt };
+  return {
+    STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf, isPending,
+    requiresIdentification, identify, localEquivalents, requestRegistration, completeRegistration,
+    cancelRegistration, confirm, exclude, undo, summary, exportTxt,
+  };
 })();
 
 if (typeof module === 'object') module.exports = conciliacao;

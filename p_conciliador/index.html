@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../styles.css?v=15">
-  <link rel="stylesheet" href="./styles.css?v=2">
-  <script src="./core.js?v=2" defer></script>
-  <script src="./app.js?v=2" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=3">
+  <script src="./core.js?v=3" defer></script>
+  <script src="./app.js?v=3" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#mesa">Pular para a mesa de conciliação</a>
@@ -102,6 +102,9 @@
               <ul class="candidate-list" id="candidate-list"></ul>
             </div>
 
+            <button type="button" class="button button-primary" id="request-registration" hidden>Adicionar ao catálogo do Centro</button>
+            <a class="link-button registration-link" id="registration-link" href="#cadastros" hidden>Ver cadastro pendente</a>
+
             <form class="decision-form" id="decision-form" hidden>
               <div>
                 <label for="product-choice">Código para a filial Centro</label>
@@ -121,6 +124,14 @@
             <p class="form-error" id="decision-error" role="alert" tabindex="-1" hidden></p>
             <button type="button" class="link-button" id="undo" hidden>Desfazer decisão</button>
             <p class="system-message" id="feedback" aria-live="polite"></p>
+          </section>
+
+          <section class="registrations" aria-labelledby="cadastros">
+            <h3 id="cadastros" tabindex="-1">Cadastros no Centro</h3>
+            <p class="registration-note" id="registration-empty">Os produtos de outras filiais entram nesta lista quando você pede a inclusão.</p>
+            <p class="registration-note" id="registration-instructions" hidden>Use os dados da filial de origem para cadastrar o produto no seu sistema. Depois, informe o código atribuído no Centro.</p>
+            <ul class="registration-list" id="registration-list"></ul>
+            <button type="button" class="link-button" id="download-registrations" hidden>Baixar lista de cadastros pendentes</button>
           </section>
         </div>
 
@@ -148,7 +159,7 @@
         </div>
         <div>
           <dt>Decisão</dt>
-          <dd>O sistema confirma os vínculos inequívocos e encaminha as divergências para revisão. Cada escolha manual ou exclusão fica no histórico, com a possibilidade de desfazer.</dd>
+          <dd>Os vínculos inequívocos são automáticos. Quando um item existe só em outra filial, a revisão gera uma tarefa de cadastro com os dados de origem. A contagem usa o código que a filial de destino atribuir no seu sistema.</dd>
         </div>
         <div>
           <dt>Implementação</dt>
@@ -167,13 +178,36 @@
   <dialog id="replace-dialog" aria-labelledby="replace-title">
     <form method="dialog">
       <h2 id="replace-title">Substituir o lote?</h2>
-      <p>As decisões e o histórico deste lote serão apagados.</p>
+      <p>As decisões, os cadastros e o histórico deste lote serão apagados.</p>
       <div class="form-actions">
         <button class="button" value="cancel" autofocus>Manter lote</button>
         <button class="button button-primary" value="replace">Substituir lote</button>
       </div>
     </form>
   </dialog>
+
+  <template id="registration-item">
+    <li>
+      <div class="registration-heading">
+        <h4></h4>
+        <span class="line-status"></span>
+      </div>
+      <dl class="registration-data">
+        <dt>Origem</dt><dd data-field="store"></dd>
+        <dt>Código na origem</dt><dd data-field="code"></dd>
+        <dt>Referência</dt><dd data-field="reference"></dd>
+        <dt>Código de barras</dt><dd data-field="barcode"></dd>
+        <dt data-registration-code hidden>Código no Centro</dt><dd data-field="local" hidden></dd>
+      </dl>
+      <p class="registration-lines"></p>
+      <form class="registration-form">
+        <label>Código cadastrado no Centro</label>
+        <input type="text" name="code" inputmode="numeric" pattern="[0-9]{1,8}" maxlength="8" autocomplete="off" title="Use de 1 a 8 dígitos" required>
+        <p class="form-error" role="alert" hidden></p>
+        <button type="submit" class="button button-primary">Confirmar cadastro</button>
+      </form>
+    </li>
+  </template>
 
   <template id="queue-row">
     <li>

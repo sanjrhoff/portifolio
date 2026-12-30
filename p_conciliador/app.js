@@ -2,14 +2,16 @@
 
 const {
   STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf,
-  isPending, requiresIdentification, identify, localEquivalents, confirm: confirmLine, exclude, undo, summary, exportTxt,
+  isPending, requiresIdentification, identify, localEquivalents, requestRegistration,
+  completeRegistration, cancelRegistration, confirm: confirmLine, exclude, undo, summary, exportTxt,
 } = conciliacao;
 
 const labels = {
   auto: 'Automática',
   ambiguous: 'Ambígua',
   elsewhere: 'Outra filial',
-  identified: 'Aguardando código local',
+  identified: 'Identificada',
+  registration: 'Cadastro pendente',
   missing: 'Sem correspondência',
   manual: 'Confirmada',
   excluded: 'Fora do TXT',
@@ -27,6 +29,10 @@ const importForm = byId('import-form');
 const exportButton = byId('export');
 const filters = [...document.querySelectorAll('[data-mode]')];
 const audit = byId('audit-list');
+const registrationList = byId('registration-list');
+const registrationTemplate = byId('registration-item');
+const requestButton = byId('request-registration');
+const downloadRegistrations = byId('download-registrations');
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 let batch, batchLabel, history, selection;
@@ -45,7 +51,7 @@ function inform(message) {
 }
 
 async function changeAllowed() {
-  if (!batch?.lines.some(line => line.decision || line.identification)) return true;
+  if (!batch.registrations.length && !batch.lines.some(line => line.decision || line.identification)) return true;
   const dialog = byId('replace-dialog');
   dialog.returnValue = 'cancel';
   dialog.showModal();
@@ -153,7 +159,7 @@ function renderChoices(line, preferred) {
   productChoice.replaceChildren(placeholder);
 
   const groups = [['Correspondências no Centro', preferred]];
-  if (!line.identification || !preferred.length) groups.push(['Outros produtos do catálogo Centro', alternatives]);
+  if (!line.identification) groups.push(['Outros produtos do catálogo Centro', alternatives]);
   for (const [label, options] of groups) {
     if (!options.length) continue;
     const group = document.createElement('optgroup');
@@ -177,13 +183,22 @@ function renderReview() {
     ? localEquivalents(batch.products, line.identification)
     : line?.original.options.filter(product => product.store === STORE) ?? [];
   const waitingForIdentification = pending && requiresIdentification(line);
-  decisionForm.hidden = !pending || waitingForIdentification;
-  excludeBox.hidden = !pending;
+  const awaitingRegistration = Boolean(pending && line.registrationId);
+  const needsRegistration = Boolean(pending && line.identification && !preferred.length && !awaitingRegistration);
+  decisionForm.hidden = !pending || waitingForIdentification || awaitingRegistration || needsRegistration;
+  requestButton.hidden = !needsRegistration;
+  byId('registration-link').hidden = !awaitingRegistration;
+  if (needsRegistration) {
+    const requested = batch.registrations.some(item => item.source.id === line.identification.id);
+    requestButton.textContent = requested ? 'Vincular ao cadastro pendente' : 'Adicionar ao catálogo do Centro';
+  }
+  excludeBox.hidden = !pending || awaitingRegistration;
   excludeBox.open = false;
   excludeForm.reset();
   reportError('decision-error');
   byId('undo').hidden = !line?.decision && !line?.identification;
-  byId('undo').textContent = line?.decision ? 'Desfazer decisão' : 'Desfazer identificação';
+  byId('undo').textContent = awaitingRegistration ? 'Desfazer inclusão'
+    : line?.decision ? 'Desfazer decisão' : 'Desfazer identificação';
   byId('line-status').hidden = !line;
   reviewTitle.textContent = line ? 'Linha ' + line.number : 'Selecione uma linha';
   byId('line-meta').textContent = line ? line.scanned + ' · Quantidade ' + line.quantity : '';
@@ -197,10 +212,12 @@ function renderReview() {
   let reason = line.original.reason;
   if (line.decision?.status === 'excluded') reason = 'Motivo da exclusão: ' + line.decision.note;
   if (line.decision?.status === 'manual') reason = 'Código local confirmado na revisão.';
-  if (pending && line.identification) {
-    reason = preferred.length
-      ? 'Produto identificado na filial ' + storeName(line.identification.store) + '. Confira e confirme o código equivalente do Centro.'
-      : 'Produto identificado na filial ' + storeName(line.identification.store) + '. Atribua um código equivalente do Centro ou deixe esta linha fora do TXT.';
+  if (awaitingRegistration) {
+    reason = 'Informe o código atribuído no Centro no painel de cadastros para liberar esta linha.';
+  } else if (pending && line.identification) {
+    reason = needsRegistration
+      ? 'O produto está na filial ' + storeName(line.identification.store) + ' e precisa de cadastro no Centro.'
+      : 'Confira o código do produto no catálogo do Centro.';
   }
   byId('line-reason').textContent = reason;
   const candidates = pending
@@ -209,6 +226,48 @@ function renderReview() {
   byId('candidate-title').textContent = pending && line.identification ? 'Produto identificado' : 'Produtos encontrados';
   renderProducts(candidates, pending && !line.identification);
   if (!decisionForm.hidden) renderChoices(line, preferred);
+}
+
+function registrationInputId(sourceId) {
+  return 'registration-code-' + sourceId.replace('/', '-');
+}
+
+function renderRegistrations() {
+  byId('registration-empty').hidden = batch.registrations.length > 0;
+  const hasPending = batch.registrations.some(item => !item.product);
+  byId('registration-instructions').hidden = !hasPending;
+  downloadRegistrations.hidden = !hasPending;
+  registrationList.replaceChildren(...batch.registrations.map(({ source, product }) => {
+    const item = registrationTemplate.content.firstElementChild.cloneNode(true);
+    item.querySelector('h4').textContent = source.name;
+    const badge = item.querySelector('.line-status');
+    badge.dataset.state = product ? 'manual' : 'registration';
+    badge.textContent = product ? 'Cadastrado' : 'Pendente';
+    const data = {
+      store: storeName(source.store), code: source.code,
+      reference: source.reference || 'Sem referência', barcode: source.barcode || 'Sem código de barras',
+    };
+    for (const [field, value] of Object.entries(data)) item.querySelector('[data-field="' + field + '"]').textContent = value;
+    const linked = batch.lines.filter(line => line.registrationId === source.id).map(line => line.number);
+    item.querySelector('.registration-lines').textContent = linked.length
+      ? (linked.length === 1 ? 'Linha ' : 'Linhas ') + linked.join(', ')
+      : '';
+
+    const form = item.querySelector('form');
+    if (product) {
+      form.remove();
+      const local = item.querySelector('[data-field="local"]');
+      item.querySelector('[data-registration-code]').hidden = false;
+      local.hidden = false;
+      local.textContent = product.code;
+    } else {
+      const input = form.elements.code;
+      input.id = registrationInputId(source.id);
+      form.querySelector('label').htmlFor = input.id;
+      form.dataset.registration = source.id;
+    }
+    return item;
+  }));
 }
 
 function renderAudit() {
@@ -227,15 +286,20 @@ function render() {
   renderSummary();
   renderQueue();
   renderReview();
+  renderRegistrations();
   renderAudit();
 }
 
-function apply(line, revised, message) {
-  batch.lines = batch.lines.map(item => item === line ? revised : item);
+function applyBatch(next, message, focusId = 'review-title') {
+  batch = next;
   log(message);
   render();
-  reviewTitle.focus();
   inform(message);
+  byId(focusId)?.focus();
+}
+
+function apply(line, revised, message) {
+  applyBatch({ ...batch, lines: batch.lines.map(item => item === line ? revised : item) }, message);
 }
 
 function download(name, contents) {
@@ -283,6 +347,58 @@ byId('candidate-list').addEventListener('click', event => {
   }
 });
 
+requestButton.addEventListener('click', () => {
+  const line = selectedLine();
+  if (!line?.identification) return;
+  try {
+    const next = requestRegistration(batch, line.number);
+    const { name } = line.identification;
+    applyBatch(next, 'Linha ' + line.number + ' vinculada ao cadastro de ' + name + ' no Centro.', 'cadastros');
+  } catch (error) {
+    reportError('decision-error', error.message);
+  }
+});
+
+registrationList.addEventListener('input', event => {
+  const form = event.target.closest('form[data-registration]');
+  if (!form) return;
+  event.target.removeAttribute('aria-invalid');
+  event.target.removeAttribute('aria-describedby');
+  form.querySelector('.form-error').hidden = true;
+});
+
+registrationList.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.target;
+  const sourceId = form.dataset.registration;
+  const input = form.elements.code;
+  const message = form.querySelector('.form-error');
+  try {
+    const next = completeRegistration(batch, sourceId, input.value);
+    const { product } = next.registrations.find(item => item.source.id === sourceId);
+    applyBatch(next, product.name + ' cadastrado no Centro com o código ' + product.code + '.', 'cadastros');
+  } catch (error) {
+    message.id = input.id + '-error';
+    message.textContent = error.message;
+    message.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', message.id);
+    input.focus();
+  }
+});
+
+downloadRegistrations.addEventListener('click', () => {
+  const pending = batch.registrations.filter(item => !item.product);
+  const rows = pending.map(({ source }) => [
+    source.name,
+    'Origem: ' + storeName(source.store),
+    'Código na origem: ' + source.code,
+    'Referência: ' + (source.reference || 'Sem referência'),
+    'Código de barras: ' + (source.barcode || 'Sem código de barras'),
+  ].join('\r\n'));
+  download('cadastros-pendentes-centro.txt', ['Cadastros pendentes da filial Centro', ...rows].join('\r\n\r\n') + '\r\n');
+});
+
 decisionForm.addEventListener('submit', event => {
   event.preventDefault();
   const line = selectedLine();
@@ -312,6 +428,10 @@ byId('undo').addEventListener('click', () => {
   const line = selectedLine();
   if (!line?.decision && !line?.identification) return;
   if (filter === 'reviewed') filter = 'all';
+  if (statusOf(line) === 'registration') {
+    applyBatch(cancelRegistration(batch, line.number), 'Inclusão da linha ' + line.number + ' desfeita.');
+    return;
+  }
   const action = line.decision ? 'Decisão' : 'Identificação';
   apply(line, undo(line), action + ' da linha ' + line.number + ' desfeita.');
 });
