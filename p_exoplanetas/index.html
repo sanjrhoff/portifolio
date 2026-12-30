@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Curva de luz real do TESS, modelo de trânsito e validação com dados de WASP-18 b. Projeto de Sandro Hoffmann.">
+  <meta name="theme-color" content="#f7f8fa">
+  <title>Observatório de Exoplanetas | Sandro Hoffmann</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css?v=15">
+  <link rel="stylesheet" href="./styles.css?v=1">
+  <link rel="preload" href="./data/wasp-18-b.json" as="fetch" crossorigin>
+  <script type="module" src="./observatorio.js?v=1"></script>
+</head>
+<body>
+  <a class="skip-link" href="#bancada">Pular para a bancada</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html" class="wordmark">sandro<span>.dev</span></a>
+      <nav aria-label="Página">
+        <a href="#metodo">Método</a>
+        <a href="../index.html#destaques">Portfólio <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <section class="observatory-intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Observatório de Exoplanetas</h1>
+        <p>Quando WASP-18 b passa à frente da estrela, o TESS mede uma queda de brilho. Compare a fotometria com um modelo de trânsito e ajuste o tamanho e a trajetória do planeta.</p>
+      </div>
+      <dl class="target-data">
+        <div><dt>Alvo</dt><dd>WASP-18 b</dd></div>
+        <div><dt>Observação</dt><dd>TESS · Setor 2</dd></div>
+        <div><dt>Período adotado</dt><dd>0,94145 d</dd></div>
+        <div><dt>Cadência</dt><dd>2 min</dd></div>
+      </dl>
+    </section>
+    <section id="bancada" aria-label="Bancada de análise" tabindex="-1">
+      <div id="app">
+        <p class="load-note" id="loading" role="status">Carregando a curva de luz.</p>
+        <p class="load-note" id="load-error" role="alert" hidden>A curva de luz não carregou. <a href="./index.html">Recarregue a página</a> ou <a href="./data/wasp-18-b.json" download>baixe os dados preparados</a>.</p>
+        <noscript><p class="load-note">Ative o JavaScript para explorar os gráficos ou <a href="./data/wasp-18-b.json" download>baixe os dados preparados</a>.</p></noscript>
+      </div>
+    </section>
+  </main>
+  <footer class="container site-footer">
+    <a href="../index.html" class="wordmark">Sandro Hoffmann</a>
+    <a href="https://github.com/sanjrhoff/portifolio/tree/main/p_exoplanetas" class="text-action">Código e reprodução <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

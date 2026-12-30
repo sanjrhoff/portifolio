@@ -1,12 +1,13 @@
 # Sandro Hoffmann
 
-Portfólio de desenvolvimento web com 17 projetos. A página inicial reúne demonstrações e código-fonte, com destaque para o Conciliador de Contagem, o visualizador SQL-to-ERD e o simulador WaveLab 2D.
+Portfólio de desenvolvimento web com 18 projetos. A página inicial reúne demonstrações e código-fonte, com destaque para o Conciliador de Contagem, o Observatório de Exoplanetas e o visualizador SQL-to-ERD.
 
 Abra [a página inicial](index.html) ou rode `python -m http.server 8000` na raiz do projeto e acesse `http://localhost:8000`. A consulta de meteorologia depende do serviço configurado no aplicativo.
 
 ## Estudos de caso
 
 - [Conciliador de Contagem](p_conciliador/index.html) · revisão de divergências de estoque em um lote fictício, histórico e exportação.
+- [Observatório de Exoplanetas](p_exoplanetas/index.html) · fotometria do TESS, ajuste de trânsito e validação em dados reservados.
 - [Plano de evolução do portfólio](plano-evolucao-portifolio.md) · sequência dos próximos projetos e skills previstas.
 
 ## Simulações

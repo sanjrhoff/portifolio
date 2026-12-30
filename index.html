@@ -71,6 +71,21 @@
         </article>
 
         <div class="case-grid">
+          <article class="case" aria-labelledby="exoplanet-title">
+            <img class="case-image" src="./assets/observatorio.webp" width="1200" height="746" alt="Curva de luz do TESS com a queda de brilho no trânsito de WASP-18 b e o gráfico de resíduos" loading="lazy">
+            <div class="case-copy">
+              <h3 id="exoplanet-title">Observatório de Exoplanetas</h3>
+              <p class="case-summary">Explore a curva de luz de WASP-18 b, medida pelo telescópio TESS.</p>
+              <dl class="case-detail">
+                <dt>Implementação</dt>
+                <dd>Preparei a fotometria em Python e implementei o ajuste e os gráficos em React. A bancada mede o erro em trânsitos reservados para validação.</dd>
+              </dl>
+              <div class="case-actions">
+                <a class="button" href="./p_exoplanetas/index.html">Abrir Observatório <span aria-hidden="true">↗</span></a>
+                <a class="text-action" href="./p_exoplanetas/index.html#metodo">Ver método</a>
+              </div>
+            </div>
+          </article>
           <article class="case" aria-labelledby="erd-title">
             <img class="case-image" src="./assets/sql-to-erd.webp" width="1440" height="905" alt="Editor SQL ao lado de um diagrama com seis tabelas ligadas por chaves estrangeiras" loading="lazy">
             <div class="case-copy">
@@ -86,21 +101,6 @@
               </div>
             </div>
           </article>
-          <article class="case" aria-labelledby="waves-title">
-            <img class="case-image" src="./assets/waves.webp" width="858" height="528" alt="Frentes de onda atravessando duas fendas e formando franjas de interferência" loading="lazy">
-            <div class="case-copy">
-              <h3 id="waves-title">WaveLab 2D</h3>
-              <p class="case-summary">Uma cubeta para comparar o que acontece quando uma onda passa por uma ou duas fendas.</p>
-              <dl class="case-detail">
-                <dt>Implementação</dt>
-                <dd>Resolvi a equação de onda por diferenças finitas numa malha 2D. A demo desenha o campo em Canvas e mede a intensidade relativa no anteparo.</dd>
-              </dl>
-              <div class="case-actions">
-                <a class="button" href="./p_waves/index.html">Testar WaveLab <span aria-hidden="true">↗</span></a>
-                <a class="text-action" href="https://github.com/sanjrhoff/portifolio/tree/main/p_waves" aria-label="Ver código do WaveLab">Ver código <span aria-hidden="true">↗</span></a>
-              </div>
-            </div>
-          </article>
         </div>
       </div>
     </section>
@@ -109,7 +109,7 @@
       <div class="section-heading">
         <div>
           <h2 id="projects-title">Todos os projetos</h2>
-          <p class="result-count" id="result-count" role="status">17 projetos</p>
+          <p class="result-count" id="result-count" role="status">18 projetos</p>
         </div>
         <div class="filter-control" hidden>
           <label for="project-filter">Categoria</label>
@@ -143,6 +143,17 @@
           <div class="project-actions">
             <a href="./p_sqlerd/index.html" class="text-action">Abrir demo <span aria-hidden="true">↗</span></a>
             <button type="button" class="preview-trigger-btn" data-app-url="./p_sqlerd/index.html" data-app-title="SQL-to-ERD" hidden>Prévia</button>
+          </div>
+        </article>
+        <article class="project" data-category="Física">
+          <p class="project-subject">Fotometria do TESS</p>
+          <div class="project-copy">
+            <h3>Observatório de Exoplanetas</h3>
+            <p>Ajuste um modelo de trânsito a dados reais e veja onde o modelo se desvia das medições.</p>
+          </div>
+          <div class="project-actions">
+            <a href="./p_exoplanetas/index.html" class="text-action">Abrir demo <span aria-hidden="true">↗</span></a>
+            <button type="button" class="preview-trigger-btn" data-app-url="./p_exoplanetas/index.html" data-app-title="Observatório de Exoplanetas" hidden>Prévia</button>
           </div>
         </article>
         <article class="project" data-category="Física">
@@ -318,7 +329,7 @@
       <div class="container about">
         <h2 id="about-title">Sobre mim</h2>
         <div class="about-copy">
-          <p>Sou bacharel em Física pela Universidade Federal do Espírito Santo (UFES) e curso Sistemas para Internet no IFES. Desenvolvo ferramentas de automação e aplicações interativas, como o Conciliador de Contagem e o WaveLab.</p>
+          <p>Sou bacharel em Física pela Universidade Federal do Espírito Santo (UFES) e curso Sistemas para Internet no IFES. Desenvolvo ferramentas de automação e aplicações interativas, como o Conciliador de Contagem e o Observatório de Exoplanetas.</p>
           <p>Estou buscando oportunidades em desenvolvimento front-end. Se quiser conversar sobre uma vaga ou sobre algum projeto, me encontre no LinkedIn.</p>
           <div class="about-actions">
             <a class="button button-primary" href="https://www.linkedin.com/in/sanjrhoff/">Conversar no LinkedIn <span aria-hidden="true">↗</span></a>

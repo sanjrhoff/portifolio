@@ -21,3 +21,13 @@ O **Ising 2D** pode ampliar o laboratório de física depois do Observatório. O
 4. [x] Mostrar o histórico. Liberar o TXT completo somente depois de revisar as pendências. Exportar somente códigos da filial de destino no formato `CODIGO;QUANTIDADE`.
 5. [x] Escrever o caso técnico e integrar o projeto à vitrine, ao catálogo e ao README. Incluir a formação em Física pela UFES na apresentação.
 6. [x] Verificar regras com testes automatizados e percorrer a demo no navegador em desktop e celular. Conferir o arquivo baixado e os caminhos de erro.
+
+## Segundo caso · Observatório de Exoplanetas
+
+**Objetivo** · mostrar o tratamento de uma série real, a implementação do modelo e a comparação com trânsitos reservados. **Recorte** · WASP-18 b, fotometria de dois minutos do setor 2 do TESS, modelo de órbita circular com escurecimento de limbo.
+
+1. [x] Fixar os dados e as referências. Registrar FITS, setor, TIC, efeméride e parâmetros publicados.
+2. [x] Preparar o recorte em Python. Filtrar cadências, normalizar cada janela e separar ajuste e validação por época.
+3. [x] Implementar a geometria em JavaScript e testar contato, simetria, recuperação sintética e resultado em fotometria real.
+4. [x] Montar a bancada em React com medições, modelo ajustável, resíduos e exportação CSV.
+5. [x] Integrar aos destaques e ao filtro de física. Verificar em desktop e celular e publicar no GitHub Pages.
