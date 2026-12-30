@@ -9,7 +9,7 @@ A demo implementa parte desse fluxo em HTML, CSS e JavaScript. Inclui um lote fi
 ## Testar o fluxo
 
 1. Abra a página. O lote de exemplo tem duas linhas automáticas e três pendências.
-2. Na linha do organizador, escolha um dos produtos da filial Centro. Nas outras pendências, atribua um código local ou exclua a linha com uma justificativa.
+2. Na linha do organizador, escolha um dos produtos da filial Centro. Na linha do kit de marcadores, use **Identificar produto** para confirmar o item da filial Norte. Em seguida, confira o código **4137** do mesmo kit no Centro e confirme. Para uma leitura sem identificação, atribua um código local que você tenha conferido ou exclua a linha com uma justificativa.
 3. Abra o histórico para conferir as ações. Use **Desfazer decisão** para devolver uma linha à condição original.
 4. Com o lote revisado, use **Baixar TXT**. Cada linha pronta usa um código interno de oito dígitos e mantém a quantidade original.
 

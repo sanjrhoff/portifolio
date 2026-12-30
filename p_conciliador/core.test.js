@@ -44,6 +44,37 @@ test('apenas uma escolha local resolve uma pendência e desfazer restaura o resu
   assert.equal(engine.statusOf(lines[2]), 'ambiguous');
 });
 
+test('o kit da filial Norte pode ser identificado e conciliado pelo código equivalente do Centro', () => {
+  const { products, lines: [line] } = engine.createBatch(base, '7890000200053;3');
+  const target = products.find(product => product.code === '4137');
+  assert.equal(engine.requiresIdentification(line), true);
+  assert.throws(() => engine.confirm(line, target), /Identifique o produto/);
+  assert.throws(() => engine.identify(line, target.id), /encontrados em outra filial/);
+
+  const identified = engine.identify(line, 'NORTE/5270');
+  assert.equal(engine.statusOf(identified), 'identified');
+  assert.equal(engine.isPending(identified), true);
+  assert.equal(engine.productOf(identified), null);
+  assert.throws(() => engine.exportTxt([identified]), /pendências/);
+
+  assert.deepEqual(engine.localEquivalents(products, identified.identification), [target]);
+  const confirmed = engine.confirm(identified, target);
+  assert.equal(engine.exportTxt([confirmed]), '00004137;3\r\n');
+  assert.deepEqual(engine.undo(confirmed), identified);
+  assert.deepEqual(engine.undo(identified), line);
+});
+
+test('a identificação fica pendente quando o catálogo local contém apenas códigos sem equivalência', () => {
+  const catalog = base.replace('CENTRO;4137;7890000100037;KIT-AM;Kit de marcadores âmbar\r\n', '');
+  const { products, lines: [line] } = engine.createBatch(catalog, '7890000200053;3');
+  const identified = engine.identify(line, 'NORTE/5270');
+  assert.deepEqual(engine.localEquivalents(products, identified.identification), []);
+  assert.throws(() => engine.exportTxt([identified]), /pendências/);
+  const excluded = engine.exclude(identified, 'Sem código local');
+  assert.equal(engine.statusOf(excluded), 'excluded');
+  assert.deepEqual(engine.undo(excluded), identified);
+});
+
 test('a exportação completa bloqueia pendências e omite apenas exclusões justificadas', () => {
   const { lines } = sample();
   assert.throws(() => engine.exportTxt(lines), /pendências/);

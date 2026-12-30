@@ -14,6 +14,7 @@ const conciliacao = (() => {
       'CENTRO;4121;7890000100015;ORG-AZ;Organizador azul',
       'CENTRO;4122;7890000100015;ORG-CZ;Organizador cinza',
       'CENTRO;4130;7890000100030;PAS-VD;Pasta verde',
+      'CENTRO;4137;7890000100037;KIT-AM;Kit de marcadores âmbar',
       'NORTE;5270;7890000200053;KIT-AM;Kit de marcadores âmbar',
     ].join('\r\n') + '\r\n',
     count: [
@@ -139,20 +140,20 @@ const conciliacao = (() => {
     }
 
     const matches = sameProducts(elsewhere([...internal, ...barcode, ...reference]));
-    if (matches.length) return result('elsewhere', 'O código aparece em outra filial. Confirme qual código local deve ser usado.', matches);
+    if (matches.length) return result('elsewhere', 'O código aparece em outra filial. Identifique o produto para localizar o código da filial Centro.', matches);
     return result('missing', 'O código não aparece no catálogo importado.');
   }
 
   function createBatch(catalogText, countText) {
     const products = parseCatalog(catalogText);
     const lines = parseCount(countText).map(line => ({
-      ...line, original: reconcileLine(line, products), decision: null,
+      ...line, original: reconcileLine(line, products), identification: null, decision: null,
     }));
     return { products, lines };
   }
 
   function statusOf(line) {
-    return line.decision?.status ?? line.original.status;
+    return line.decision?.status ?? (line.identification ? 'identified' : line.original.status);
   }
 
   function productOf(line) {
@@ -160,12 +161,36 @@ const conciliacao = (() => {
   }
 
   function isPending(line) {
-    return ['ambiguous', 'elsewhere', 'missing'].includes(statusOf(line));
+    return ['ambiguous', 'elsewhere', 'missing', 'identified'].includes(statusOf(line));
+  }
+
+  function requiresIdentification(line) {
+    return !line.identification && line.original.options.length > 0 &&
+      line.original.options.every(product => product.store !== STORE);
+  }
+
+  function identify(line, id) {
+    const candidate = line.original.options.find(product => product.id === id && product.store !== STORE);
+    if (!isPending(line) || line.identification || !candidate) {
+      throw new Error('Escolha um dos produtos encontrados em outra filial.');
+    }
+    return { ...line, identification: candidate };
+  }
+
+  function localEquivalents(products, identified) {
+    if (!identified.reference) return [];
+    const reference = key(identified.reference);
+    const name = identified.name.toUpperCase().replace(/\s+/g, ' ');
+    return products.filter(product => product.store === STORE && key(product.reference) === reference &&
+      product.name.toUpperCase().replace(/\s+/g, ' ') === name);
   }
 
   function confirm(line, product) {
     if (!isPending(line) || product?.store !== STORE) {
       throw new Error('Selecione um produto da filial Centro para resolver esta pendência.');
+    }
+    if (requiresIdentification(line)) {
+      throw new Error('Identifique o produto de outra filial antes de confirmar o código do Centro.');
     }
     return { ...line, decision: { status: 'manual', product } };
   }
@@ -179,7 +204,7 @@ const conciliacao = (() => {
   }
 
   function undo(line) {
-    return { ...line, decision: null };
+    return line.decision ? { ...line, decision: null } : { ...line, identification: null };
   }
 
   function summary(lines) {
@@ -198,7 +223,7 @@ const conciliacao = (() => {
     }).join('');
   }
 
-  return { STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf, isPending, confirm, exclude, undo, summary, exportTxt };
+  return { STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf, isPending, requiresIdentification, identify, localEquivalents, confirm, exclude, undo, summary, exportTxt };
 })();
 
 if (typeof module === 'object') module.exports = conciliacao;

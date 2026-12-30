@@ -2,13 +2,14 @@
 
 const {
   STORE, MAX_BYTES, example, decodeFile, createBatch, statusOf, productOf,
-  isPending, confirm: confirmLine, exclude, undo, summary, exportTxt,
+  isPending, requiresIdentification, identify, localEquivalents, confirm: confirmLine, exclude, undo, summary, exportTxt,
 } = conciliacao;
 
 const labels = {
   auto: 'Automática',
   ambiguous: 'Ambígua',
   elsewhere: 'Outra filial',
+  identified: 'Aguardando código local',
   missing: 'Sem correspondência',
   manual: 'Confirmada',
   excluded: 'Fora do TXT',
@@ -44,7 +45,7 @@ function inform(message) {
 }
 
 async function changeAllowed() {
-  if (!batch?.lines.some(line => line.decision)) return true;
+  if (!batch?.lines.some(line => line.decision || line.identification)) return true;
   const dialog = byId('replace-dialog');
   dialog.returnValue = 'cancel';
   dialog.showModal();
@@ -119,7 +120,7 @@ function storeName(store) {
   return ({ CENTRO: 'Centro', NORTE: 'Norte' })[store] ?? store;
 }
 
-function renderProducts(products) {
+function renderProducts(products, canIdentify = false) {
   const list = byId('candidate-list');
   byId('candidate-panel').hidden = !products.length;
   list.replaceChildren(...products.map(product => {
@@ -128,25 +129,40 @@ function renderProducts(products) {
     const codes = document.createElement('small');
     name.textContent = product.name;
     codes.textContent = [storeName(product.store), 'Cód. ' + product.code, product.reference].filter(Boolean).join(' · ');
-    item.append(name, codes);
+    const description = document.createElement('div');
+    description.append(name, codes);
+    item.append(description);
+    if (canIdentify && product.store !== STORE) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button identify-button';
+      button.dataset.identify = product.id;
+      button.textContent = 'Identificar produto';
+      button.setAttribute('aria-label', 'Identificar ' + product.name + ' da filial ' + storeName(product.store));
+      item.append(button);
+    }
     return item;
   }));
 }
 
-function renderChoices(line) {
-  const preferred = line.original.options.filter(product => product.store === STORE);
+function renderChoices(line, preferred) {
   const preferredIds = new Set(preferred.map(product => product.id));
   const alternatives = batch.products.filter(product => product.store === STORE && !preferredIds.has(product.id));
   const placeholder = new Option('Selecione um produto', '', true, true);
   placeholder.disabled = true;
   productChoice.replaceChildren(placeholder);
 
-  for (const [label, options] of [['Correspondências no Centro', preferred], ['Outros produtos do catálogo Centro', alternatives]]) {
+  const groups = [['Correspondências no Centro', preferred]];
+  if (!line.identification || !preferred.length) groups.push(['Outros produtos do catálogo Centro', alternatives]);
+  for (const [label, options] of groups) {
     if (!options.length) continue;
     const group = document.createElement('optgroup');
     group.label = label;
     options.forEach(product => group.append(new Option(product.code + ' · ' + product.name, product.id)));
     productChoice.append(group);
+  }
+  if (line.identification && preferred.length === 1) {
+    productChoice.value = preferred[0].id;
   }
 }
 
@@ -157,12 +173,17 @@ function selectedLine() {
 function renderReview() {
   const line = selectedLine();
   const pending = line && isPending(line);
-  decisionForm.hidden = !pending;
+  const preferred = line?.identification
+    ? localEquivalents(batch.products, line.identification)
+    : line?.original.options.filter(product => product.store === STORE) ?? [];
+  const waitingForIdentification = pending && requiresIdentification(line);
+  decisionForm.hidden = !pending || waitingForIdentification;
   excludeBox.hidden = !pending;
   excludeBox.open = false;
   excludeForm.reset();
   reportError('decision-error');
-  byId('undo').hidden = !line?.decision;
+  byId('undo').hidden = !line?.decision && !line?.identification;
+  byId('undo').textContent = line?.decision ? 'Desfazer decisão' : 'Desfazer identificação';
   byId('line-status').hidden = !line;
   reviewTitle.textContent = line ? 'Linha ' + line.number : 'Selecione uma linha';
   byId('line-meta').textContent = line ? line.scanned + ' · Quantidade ' + line.quantity : '';
@@ -173,13 +194,21 @@ function renderReview() {
   }
   writeStatus(byId('line-status'), line);
   const product = productOf(line);
-  byId('line-reason').textContent = line.decision?.status === 'excluded'
-    ? 'Motivo da exclusão: ' + line.decision.note
-    : line.decision?.status === 'manual'
-      ? 'Código local confirmado na revisão.'
-      : line.original.reason;
-  renderProducts(pending ? line.original.options : product ? [product] : []);
-  if (pending) renderChoices(line);
+  let reason = line.original.reason;
+  if (line.decision?.status === 'excluded') reason = 'Motivo da exclusão: ' + line.decision.note;
+  if (line.decision?.status === 'manual') reason = 'Código local confirmado na revisão.';
+  if (pending && line.identification) {
+    reason = preferred.length
+      ? 'Produto identificado na filial ' + storeName(line.identification.store) + '. Confira e confirme o código equivalente do Centro.'
+      : 'Produto identificado na filial ' + storeName(line.identification.store) + '. Atribua um código equivalente do Centro ou deixe esta linha fora do TXT.';
+  }
+  byId('line-reason').textContent = reason;
+  const candidates = pending
+    ? (line.identification ? [line.identification] : line.original.options)
+    : (product ? [product] : []);
+  byId('candidate-title').textContent = pending && line.identification ? 'Produto identificado' : 'Produtos encontrados';
+  renderProducts(candidates, pending && !line.identification);
+  if (!decisionForm.hidden) renderChoices(line, preferred);
 }
 
 function renderAudit() {
@@ -240,6 +269,20 @@ for (const button of filters) {
   });
 }
 
+byId('candidate-list').addEventListener('click', event => {
+  const button = event.target.closest('[data-identify]');
+  const line = selectedLine();
+  if (!button || !line) return;
+  try {
+    const revised = identify(line, button.dataset.identify);
+    const product = revised.identification;
+    apply(line, revised, 'Linha ' + line.number + ': identificado ' + product.name + ' na filial ' +
+      storeName(product.store) + ' (código ' + product.code + ').');
+  } catch (error) {
+    reportError('decision-error', error.message);
+  }
+});
+
 decisionForm.addEventListener('submit', event => {
   event.preventDefault();
   const line = selectedLine();
@@ -267,9 +310,10 @@ excludeForm.addEventListener('submit', event => {
 
 byId('undo').addEventListener('click', () => {
   const line = selectedLine();
-  if (!line?.decision) return;
+  if (!line?.decision && !line?.identification) return;
   if (filter === 'reviewed') filter = 'all';
-  apply(line, undo(line), 'Decisão da linha ' + line.number + ' desfeita.');
+  const action = line.decision ? 'Decisão' : 'Identificação';
+  apply(line, undo(line), action + ' da linha ' + line.number + ' desfeita.');
 });
 
 exportButton.addEventListener('click', () => {
